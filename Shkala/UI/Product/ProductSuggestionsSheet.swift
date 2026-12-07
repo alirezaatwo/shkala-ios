@@ -178,8 +178,8 @@ struct ProductSuggestionsSheet: View {
             // پایین: ادامه خرید / مشاهده سبد خرید (با تعداد اقلام سبد)
             let cartCount = cartViewModel.uiState.items.count
             HStack(spacing: 10) {
-                SiteSecondaryButton(text: "ادامه خرید", onClick: onDismiss, color: colors.onSurfaceVariant, fillWidth: true)
-                    .layoutPriority(1)
+                SiteSecondaryButton(text: "ادامه خرید", onClick: onDismiss, color: colors.onSurfaceVariant)
+                    .fixedSize()
                 SitePrimaryButton(
                     text: cartCount > 0 ? "مشاهده سبد خرید (\(cartCount.toPersianDigits()))" : "مشاهده سبد خرید",
                     onClick: onOpenCart,
@@ -187,7 +187,6 @@ struct ProductSuggestionsSheet: View {
                     containerColor: SiteStatusColors.Success,
                     fillWidth: true
                 )
-                .layoutPriority(1.4)
             }
             .padding(16)
             Spacer(minLength: 0)
@@ -216,7 +215,7 @@ private struct SuggestionCard: View {
                     colors.surfaceVariant
                     RemoteImage(item.image, contentDescription: item.title, contentScale: .crop)
                 }
-                .frame(width: 152, height: 152)
+                .frame(width: 160, height: 160)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .topLeading) {
                     if let percent = current.discountPercent {
@@ -290,7 +289,7 @@ private struct SuggestionCard: View {
                     Text("\(card.added.toPersianDigits()) عدد در سبد شما").shkFont(12, .bold).foregroundColor(SiteStatusColors.Success)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(height: 32)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(SiteStatusColors.Success.opacity(0.12)))
                 .padding(.top, 6)
                 Spacer().frame(height: 16)
@@ -300,19 +299,19 @@ private struct SuggestionCard: View {
                         quantity: card.count,
                         onIncrease: { onCount(1) },
                         onDecrease: { onCount(-1) },
-                        height: 34,
+                        height: 32,
                         increaseEnabled: card.count < current.max,
                         decreaseEnabled: card.count > current.min
                     )
-                    SuggestionAddButton(text: "افزودن", loading: card.adding, onClick: onAdd)
-                        .frame(height: 34)
+                    SuggestionAddButton(text: "افزودن", loading: card.adding, showIcon: false, onClick: onAdd)
+                        .frame(height: 32)
                 }
                 .padding(.top, 6)
                 SuggestionLimitHint(card: card, current: current, maxText: "حداکثر \(current.max.toPersianDigits()) عدد قابل سفارش است")
             }
         }
         .padding(10)
-        .frame(width: 172)
+        .frame(width: 180)
         .background(shape.fill(colors.surface))
         .overlay(shape.strokeBorder(added ? SiteStatusColors.Success.opacity(0.6) : colors.surfaceVariant, lineWidth: 1))
     }
@@ -382,6 +381,7 @@ private struct SuggestionAddButton: View {
     let text: String
     let loading: Bool
     var enabled: Bool = true
+    var showIcon: Bool = true
     let onClick: () -> Void
     @Environment(\.shkColors) private var colors
 
@@ -391,11 +391,11 @@ private struct SuggestionAddButton: View {
                 if loading {
                     MaterialSpinner(color: .white, lineWidth: 2, size: 16)
                 } else {
-                    RemixIcon(RemixIcons.ShoppingCart2Line, tint: .white, size: 16)
-                    Text(text).shkFont(12, .bold).foregroundColor(.white).lineLimit(1)
+                    if showIcon { RemixIcon(RemixIcons.ShoppingCart2Line, tint: .white, size: 16) }
+                    Text(text).shkFont(12, .bold).foregroundColor(.white).lineLimit(1).fixedSize()
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, showIcon ? 8 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(enabled ? colors.primary : colors.surfaceVariant))
         }
