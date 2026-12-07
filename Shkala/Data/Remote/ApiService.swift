@@ -189,6 +189,11 @@ enum ApiService {
         try await api.call(.get, "api/v2/products/\(enc(slug))/inventories", as: ProductInventoriesResponse.self)
     }
 
+    /// «محصولات پیشنهادی» بعد از افزودن به سبد (با توکن: بدون محصولات سبد همین کاربر)
+    static func getProductSuggestions(_ slug: String) async throws -> ApiResponse<ProductSuggestionsResponse> {
+        try await api.call(.get, "api/v2/products/\(enc(slug))/suggestions", as: ProductSuggestionsResponse.self)
+    }
+
     static func toggleFavorite(_ productId: Int) async throws -> ApiResponse<ToggleFavoriteResponse> {
         try await api.call(.post, "api/v2/products/\(productId)/favorite", as: ToggleFavoriteResponse.self)
     }

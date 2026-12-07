@@ -23,6 +23,17 @@ extension CatalogRepository {
             return .error("خطا در اتصال به اینترنت.")
         }
     }
+
+    /// «محصولات پیشنهادی» یک محصول (خطا = فهرست خالی؛ پاپ‌آپ فقط وقتی پیشنهادی هست باز می‌شه)
+    func getProductSuggestions(_ slug: String) async -> [ProductSuggestionDto] {
+        do {
+            let response = try await ApiService.getProductSuggestions(slug)
+            if response.isSuccessful, let body = response.body { return body.items }
+            return []
+        } catch {
+            return []
+        }
+    }
 }
 
 struct ProductExtrasRepository {

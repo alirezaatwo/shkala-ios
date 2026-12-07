@@ -546,7 +546,9 @@ struct AppRoot: View {
                 onOpenRelatedProduct: { relatedSlug in navigator.navigate(.productDetail(slug: relatedSlug)) },
                 onOpenCompare: { navigator.navigate(.compare) },
                 onOpenBrand: { brandSlug in navigator.navigate(.brand(slug: brandSlug)) },
-                onOpenCategory: { categorySlug, title in navigator.navigate(.categoryProducts(slug: categorySlug, title: title)) }
+                onOpenCategory: { categorySlug, title in navigator.navigate(.categoryProducts(slug: categorySlug, title: title)) },
+                // «محصولات پیشنهادی»: «مشاهده سبد خرید» همان شیت سبد خرید اپ را باز می‌کند
+                onOpenCart: { showCartSheet = true }
             )
             .id(slug)
         case .productDescription(let title, let html):
