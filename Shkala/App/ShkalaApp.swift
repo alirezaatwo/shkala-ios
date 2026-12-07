@@ -121,6 +121,9 @@ struct RootView: View {
                 .task { await ScreenshotMode.openProduct(slug) }
         case .cart:
             AppRoot(isDarkTheme: mode.dark, initialCartOpen: true).systemBarsBackground()
+        case .suggestions(let panel):
+            // «محصولات پیشنهادی» با داده‌ی نمونه (endpoint تا دیپلوی سرور روی سایت زنده نیست)
+            ScreenshotSuggestionsHost(panel: panel).systemBarsBackground()
         case .route(let name):
             AppRoot(isDarkTheme: mode.dark)
                 .systemBarsBackground()
@@ -194,6 +197,8 @@ struct ScreenshotMode {
         // مرحله‌ی ۴: صفحه‌ی محصول (اسلاگ خالی = پربازدیدترین محصول موجود) و شیت سبد خرید
         case product(String)
         case cart
+        // «محصولات پیشنهادی» (suggestions / suggestions:panel)
+        case suggestions(Bool)
         // صفحه‌های تسویه‌حساب/پرداخت/سفارش‌ها که بدون ورود هم باز می‌شن (route:<نام>)
         case route(String)
     }
@@ -361,6 +366,7 @@ struct ScreenshotMode {
         case "maintenance-countdown": screen = .maintenance(true)
         case "product": screen = .product(parts.count > 1 ? parts[1...].joined(separator: ":") : "")
         case "cart": screen = .cart
+        case "suggestions": screen = .suggestions(parts.count > 1 && parts[1] == "panel")
         case "route": screen = .route(parts.count > 1 ? parts[1] : "")
         default: screen = .main
         }
@@ -403,5 +409,41 @@ private struct ScreenshotUpdateDialogHost: View {
             .siteDialog(isPresented: $viewModel.showDialog, dismissOnClickOutside: false) {
                 AppUpdateDialog(viewModel: viewModel)
             }
+    }
+}
+
+/// فقط عکس‌برداری: شیت «محصولات پیشنهادی» با داده‌ی نمونه
+private struct ScreenshotSuggestionsHost: View {
+    let panel: Bool
+    @Environment(\.shkColors) private var colors
+
+    private static let fixture = """
+    {"status":"ok","items":[
+     {"id":11,"uuid":"p-1011","title":"دوربین مداربسته بولت ۴ مگاپیکسل دید در شب","slug":"cam-11","image":null,"prop_names":[],"default_inventory_id":101,
+      "variants":[{"inventory_id":101,"props":[],"price":2450000,"final_price":2190000,"discount_percent":11,"is_partner_price":false,"stock":12,"min":1,"max":4,"in_stock":true}]},
+     {"id":12,"uuid":"p-1012","title":"سیم خاردار حلقوی گالوانیزه","slug":"wire-12","image":null,"prop_names":["رنگ"],"default_inventory_id":121,
+      "variants":[{"inventory_id":121,"props":[{"name":"رنگ","type":"color","value":"نقره‌ای","color":"#c0c0c0","image":null}],"price":890000,"final_price":890000,"discount_percent":null,"is_partner_price":false,"stock":30,"min":2,"max":10,"in_stock":true},
+                  {"inventory_id":122,"props":[{"name":"رنگ","type":"color","value":"سبز","color":"#1e8f4e","image":null}],"price":940000,"final_price":940000,"discount_percent":null,"is_partner_price":false,"stock":4,"min":1,"max":4,"in_stock":true},
+                  {"inventory_id":123,"props":[{"name":"رنگ","type":"color","value":"مشکی","color":"#222222","image":null}],"price":940000,"final_price":940000,"discount_percent":null,"is_partner_price":false,"stock":0,"min":1,"max":0,"in_stock":false}]},
+     {"id":13,"uuid":"p-1013","title":"تیرک فلزی نصب حفاظ","slug":"post-13","image":null,"prop_names":["رنگ","ارتفاع"],"default_inventory_id":131,
+      "variants":[{"inventory_id":131,"props":[{"name":"رنگ","type":"color","value":"سبز","color":"#1e8f4e","image":null},{"name":"ارتفاع","type":"text","value":"2 متر","color":null,"image":null}],"price":350000,"final_price":315000,"discount_percent":10,"is_partner_price":false,"stock":40,"min":1,"max":20,"in_stock":true},
+                  {"inventory_id":132,"props":[{"name":"رنگ","type":"color","value":"سبز","color":"#1e8f4e","image":null},{"name":"ارتفاع","type":"text","value":"1.5 متر","color":null,"image":null}],"price":250000,"final_price":250000,"discount_percent":null,"is_partner_price":false,"stock":0,"min":1,"max":0,"in_stock":false},
+                  {"inventory_id":133,"props":[{"name":"رنگ","type":"color","value":"مشکی","color":"#222222","image":null},{"name":"ارتفاع","type":"text","value":"2.5 متر","color":null,"image":null}],"price":420000,"final_price":420000,"discount_percent":null,"is_partner_price":false,"stock":3,"min":1,"max":3,"in_stock":true}]}
+    ]}
+    """
+
+    private var items: [ProductSuggestionDto] {
+        (try? JSONDecoder().decode(ProductSuggestionsResponse.self, from: Data(Self.fixture.utf8)))?.items ?? []
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.4).ignoresSafeArea()
+            ProductSuggestionsSheet(suggestions: items, onDismiss: {}, onOpenProduct: { _ in }, onOpenCart: {}, initialPanelItemId: panel ? 13 : nil)
+                .frame(height: 640, alignment: .top)
+                .background(colors.background)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .ignoresSafeArea(edges: .bottom)
     }
 }

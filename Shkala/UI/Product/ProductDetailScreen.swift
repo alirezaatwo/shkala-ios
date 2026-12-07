@@ -12,6 +12,8 @@ struct ProductDetailScreen: View {
     var onOpenBrand: (String) -> Void = { _ in }
     // فاز ۲۶: کلیک روی باکسِ دسته‌بندیِ محصول - به صفحه‌ی همون دسته‌بندی می‌ره
     var onOpenCategory: (String, String) -> Void = { _, _ in }
+    // «محصولات پیشنهادی»: دکمه‌ی «مشاهده سبد خرید» شیت پیشنهادها
+    var onOpenCart: () -> Void = {}
 
     @StateObject private var viewModel: ProductDetailViewModel
     @Environment(\.shkColors) private var colors
@@ -19,7 +21,7 @@ struct ProductDetailScreen: View {
     init(slug: String, onBack: @escaping () -> Void, onOpenDescription: @escaping (String, String) -> Void,
          onOpenFullSpecs: @escaping ([SpecificationGroupDto]) -> Void, onOpenRelatedProduct: @escaping (String) -> Void = { _ in },
          onOpenCompare: @escaping () -> Void = {}, onOpenBrand: @escaping (String) -> Void = { _ in },
-         onOpenCategory: @escaping (String, String) -> Void = { _, _ in }) {
+         onOpenCategory: @escaping (String, String) -> Void = { _, _ in }, onOpenCart: @escaping () -> Void = {}) {
         self.slug = slug
         self.onBack = onBack
         self.onOpenDescription = onOpenDescription
@@ -28,6 +30,7 @@ struct ProductDetailScreen: View {
         self.onOpenCompare = onOpenCompare
         self.onOpenBrand = onOpenBrand
         self.onOpenCategory = onOpenCategory
+        self.onOpenCart = onOpenCart
         _viewModel = StateObject(wrappedValue: ProductDetailViewModel(slug: slug))
     }
 
@@ -48,7 +51,7 @@ struct ProductDetailScreen: View {
                 ProductDetailContent(
                     product: product, onBack: onBack, onOpenDescription: onOpenDescription, onOpenFullSpecs: onOpenFullSpecs,
                     onOpenRelatedProduct: onOpenRelatedProduct, onOpenCompare: onOpenCompare, onOpenBrand: onOpenBrand,
-                    onOpenCategory: onOpenCategory, refreshKey: state.refreshCount,
+                    onOpenCategory: onOpenCategory, onOpenCart: onOpenCart, refreshKey: state.refreshCount,
                     onRefresh: { await viewModel.refresh() }
                 )
             }
@@ -89,6 +92,7 @@ private struct ProductDetailContent: View {
     let onOpenCompare: () -> Void
     let onOpenBrand: (String) -> Void
     let onOpenCategory: (String, String) -> Void
+    let onOpenCart: () -> Void
     let refreshKey: Int
     let onRefresh: () async -> Void
 
@@ -105,6 +109,9 @@ private struct ProductDetailContent: View {
     @State private var isFavorite: Bool
     @State private var isTogglingFavorite = false
     @State private var isAddingToCart = false
+    // «محصولات پیشنهادی»: بعد از افزودن موفق گرفته می‌شن؛ اگه چیزی نبود همون پیام قبلی (toast)
+    @State private var suggestions: [ProductSuggestionDto] = []
+    @State private var showSuggestions = false
     @State private var quantity: Int
     @State private var showPriceChart = false
     @State private var inventories: [ProductInventoryDto]? = nil
@@ -144,7 +151,7 @@ private struct ProductDetailContent: View {
     init(product: ProductDetailDto, onBack: @escaping () -> Void, onOpenDescription: @escaping (String, String) -> Void,
          onOpenFullSpecs: @escaping ([SpecificationGroupDto]) -> Void, onOpenRelatedProduct: @escaping (String) -> Void,
          onOpenCompare: @escaping () -> Void, onOpenBrand: @escaping (String) -> Void,
-         onOpenCategory: @escaping (String, String) -> Void, refreshKey: Int, onRefresh: @escaping () async -> Void) {
+         onOpenCategory: @escaping (String, String) -> Void, onOpenCart: @escaping () -> Void, refreshKey: Int, onRefresh: @escaping () async -> Void) {
         self.product = product
         self.onBack = onBack
         self.onOpenDescription = onOpenDescription
@@ -153,6 +160,7 @@ private struct ProductDetailContent: View {
         self.onOpenCompare = onOpenCompare
         self.onOpenBrand = onOpenBrand
         self.onOpenCategory = onOpenCategory
+        self.onOpenCart = onOpenCart
         self.refreshKey = refreshKey
         self.onRefresh = onRefresh
         _isFavorite = State(initialValue: product.isFavorite)
@@ -441,6 +449,16 @@ private struct ProductDetailContent: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: showStickyBar)
+        .sheet(isPresented: $showSuggestions) {
+            ProductSuggestionsSheet(
+                suggestions: suggestions,
+                onDismiss: { showSuggestions = false },
+                onOpenProduct: { slug in closeSuggestions { onOpenRelatedProduct(slug) } },
+                onOpenCart: { closeSuggestions(then: onOpenCart) }
+            )
+            .shkSheetEnvironment()
+            .presentationDetents([.height(640), .large])
+        }
         .sheet(isPresented: $showPriceChart) {
             PriceChartSheet(chart: selectedSeller?.priceChangesChart, onDismiss: { showPriceChart = false })
                 .shkSheetEnvironment()
@@ -1124,8 +1142,30 @@ private struct ProductDetailContent: View {
         CartViewModel.shared.addToCart(inventoryId: inventoryId, count: quantity) { success, message in
             isAddingToCart = false
             // message == nil یعنی مودال ورود نمایش داده شده (کاربر مهمان) - toast لازم نیست
-            if let text = success ? "به سبد خرید اضافه شد" : message { ShkToast.shared.show(text) }
+            if success {
+                onAddedToCart()
+            } else if let message {
+                ShkToast.shared.show(message)
+            }
         }
+    }
+
+    private func onAddedToCart() {
+        Task {
+            let items = await catalogRepository.getProductSuggestions(product.slug).filter { !$0.variants.isEmpty }
+            if items.isEmpty {
+                ShkToast.shared.show("به سبد خرید اضافه شد")
+            } else {
+                suggestions = items
+                showSuggestions = true
+            }
+        }
+    }
+
+    /// بستن شیت پیشنهادها و بعد اجرای کار (iOS: شیت/صفحه‌ی بعدی فقط بعد از بسته‌شدن کامل شیت قبلی باز می‌شه)
+    private func closeSuggestions(then action: @escaping () -> Void) {
+        showSuggestions = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { action() }
     }
 
     /// فاز PX: دکمه‌ی خرید داخل کادر قیمت (و نوار چسبان)

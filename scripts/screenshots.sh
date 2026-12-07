@@ -90,6 +90,11 @@ WAIT=12 shot 47a-installments-top    -shkScreen product -shkSampleInstallments
 WAIT=12 shot 47b-installments-scroll -shkScreen product -shkSampleInstallments -shkScrollY 450
 WAIT=12 shot 47c-installments-dark   -shkScreen product -shkSampleInstallments -shkScrollY 450 -shkDark
 WAIT=8  shot 48-cart-sheet        -shkScreen cart
+# «محصولات پیشنهادی» (داده‌ی نمونه): فهرست + پنل تنوع، روشن و تاریک
+shot 48a-suggestions        -shkScreen suggestions
+shot 48b-suggestions-dark   -shkScreen suggestions -shkDark
+shot 48c-suggestions-panel  -shkScreen suggestions:panel
+shot 48d-suggestions-pnl-dk -shkScreen suggestions:panel -shkDark
 # صفحه‌های بعد از سبد (بدون ورود): نتیجه‌ی سفارش، فرم آدرس، نقشه، سفارش‌ها، تسویه‌حساب
 WAIT=8  shot 50-order-success     -shkScreen route:order-success
 WAIT=8  shot 51-order-review      -shkScreen route:order-review
