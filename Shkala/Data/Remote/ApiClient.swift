@@ -101,22 +101,47 @@ final class ApiClient {
      * معادل ErrorRecordingInterceptor اپ اندروید: ثبت خطاهای API برای گزارش خطا (فقط با رضایت کاربر - خودِ
      * ErrorReporter چک می‌کنه). فقط مسیر درخواست (بدون query، هدر/توکن و بدنه). کدهای «عادی» ثبت نمی‌شن:
      * 401، 419، 422، 429 و 503. قطعی اینترنت/تایم‌اوت ثبت نمی‌شه؛ خطای خودِ ارسال گزارش خطا هم (جلوگیری از چرخه).
+     * 404 مسیرهای shipping هم ثبت نمی‌شه: سرور با سبد خالی عمداً 404 «سبد خرید خالی است» می‌ده.
+     * منبع پاسخ: پاسخ‌های خود سایت JSON هستن؛ اگه پاسخ JSON نباشه (صفحه‌ی خطای CDN یا فایروال هاست)
+     * «(not json)» به پیام اضافه می‌شه و نوع محتوا، هدر Server و عنوان صفحه‌ی خطا (فقط <title>) در جزئیات ثبت می‌شه.
      */
     private static let IGNORED_ERROR_CODES: Set<Int> = [401, 419, 422, 429, 503]
+    private static let SHIPPING_PATH = "api/v2/shipping"
 
-    static func recordApiError(_ request: URLRequest, _ response: URLResponse) {
+    static func recordApiError(_ request: URLRequest, _ response: URLResponse, _ data: Data? = nil) {
         guard let http = response as? HTTPURLResponse else { return }
         let code = http.statusCode
         guard code >= 400, !IGNORED_ERROR_CODES.contains(code) else { return }
         let path = request.url.map { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? $0.path } ?? ""
         let trimmed = path.drop(while: { $0 == "/" })
         if trimmed.hasPrefix(ApiConstants.APP_ERRORS_PATH) { return }
+        if code == 404 && trimmed.hasPrefix(SHIPPING_PATH) { return }
         let reason = HTTPURLResponse.localizedString(forStatusCode: code)
+        let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? ""
+        let isJson = contentType.range(of: "json", options: .caseInsensitive) != nil
+        let base = "HTTP \(code) \(request.httpMethod ?? "GET") \(reason)".trimmingCharacters(in: .whitespaces)
         ErrorReporter.recordApiError(
             endpoint: path,
             httpCode: code,
-            message: "HTTP \(code) \(request.httpMethod ?? "GET") \(reason)".trimmingCharacters(in: .whitespaces)
+            message: isJson ? base : base + " (not json)",
+            details: isJson ? nil : sourceDetails(http, contentType, data)
         )
+    }
+
+    /// نوع محتوا + هدر Server + عنوان صفحه‌ی خطا (اگه HTML باشه)
+    private static func sourceDetails(_ http: HTTPURLResponse, _ contentType: String, _ data: Data?) -> String {
+        var text = "Content-Type: \(contentType.isEmpty ? "-" : contentType)"
+        let server = http.value(forHTTPHeaderField: "Server") ?? ""
+        text += "\nServer: \(server.isEmpty ? "-" : server)"
+        if let data, let body = String(data: data.prefix(8_192), encoding: .utf8) ?? String(data: data.prefix(8_192), encoding: .isoLatin1),
+           let open = body.range(of: "<title", options: .caseInsensitive),
+           let start = body.range(of: ">", range: open.upperBound..<body.endIndex),
+           let end = body.range(of: "</title>", options: .caseInsensitive, range: start.upperBound..<body.endIndex) {
+            let title = body[start.upperBound..<end.lowerBound]
+                .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+            if !title.isEmpty { text += "\nPage title: \(String(title.prefix(120)))" }
+        }
+        return text
     }
 
     static func formEncode(_ fields: [String: String?]) -> String {
@@ -134,7 +159,7 @@ final class ApiClient {
     func send<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> ApiResponse<T> {
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        Self.recordApiError(request, response)
+        Self.recordApiError(request, response, data)
         if (200..<300).contains(code) {
             let body = try ShkJSON.decoder.decode(T.self, from: data)
             return ApiResponse(code: code, body: body, errorBody: nil)
@@ -147,7 +172,7 @@ final class ApiClient {
         let request = makeRequest(method, path, query: [:], queryList: [], jsonBody: nil, formBody: nil, headers: [:])
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        Self.recordApiError(request, response)
+        Self.recordApiError(request, response, data)
         if (200..<300).contains(code) { return ApiResponse(code: code, body: data, errorBody: nil) }
         return ApiResponse(code: code, body: nil, errorBody: data)
     }
@@ -157,7 +182,7 @@ final class ApiClient {
         let request = makeRequest(method, path, query: [:], queryList: [], jsonBody: nil, formBody: form, headers: headers)
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        Self.recordApiError(request, response)
+        Self.recordApiError(request, response, data)
         if (200..<300).contains(code) { return ApiResponse(code: code, body: true, errorBody: nil) }
         return ApiResponse(code: code, body: nil, errorBody: data)
     }
