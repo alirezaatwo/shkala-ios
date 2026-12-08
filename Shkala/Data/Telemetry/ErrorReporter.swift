@@ -65,6 +65,8 @@ enum ErrorReporter {
     /// ثبت یک خطای کنترل‌شده (مثلاً داخل catch)
     static func report(type: String = "error", message: String, error: Error? = nil, screen: String? = nil) {
         guard isConsented else { return }
+        // لغو Task (خروج از صفحه وسط درخواست) خطا نیست
+        if error is CancellationError { return }
         let text = message.isBlankShk ? (error.map { String(describing: Swift.type(of: $0)) } ?? "error") : message
         let item = buildItem(
             type: type,
@@ -76,9 +78,9 @@ enum ErrorReporter {
     }
 
     /// خطای API (از ApiClient)
-    static func recordApiError(endpoint: String, httpCode: Int?, message: String) {
+    static func recordApiError(endpoint: String, httpCode: Int?, message: String, details: String? = nil) {
         guard isConsented else { return }
-        enqueueAsync(buildItem(type: "api", message: message, endpoint: endpoint, httpCode: httpCode))
+        enqueueAsync(buildItem(type: "api", message: message, stacktrace: details, endpoint: endpoint, httpCode: httpCode))
     }
 
     /// ارسال صف (دسته‌های ۲۰تایی) - فقط با رضایت؛ خطاها بی‌صدا نادیده گرفته می‌شن
