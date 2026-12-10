@@ -149,6 +149,8 @@ enum ErrorReporter {
             screen: screen.map { String($0.prefix(190)) },
             endpoint: endpoint.map { String($0.prefix(190)) },
             httpCode: httpCode,
+            // VPN گوشی همین لحظه (همون isVpnActive هشدار VPN درگاه پرداخت؛ در iOS تقریبی - API رسمی نداره)
+            vpn: isVpnActive(),
             occurredAt: Int64(Date().timeIntervalSince1970)
         )
     }
