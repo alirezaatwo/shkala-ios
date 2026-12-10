@@ -129,10 +129,12 @@ struct AppErrorItemDto: Codable {
     var screen: String? = nil
     var endpoint: String? = nil
     var httpCode: Int? = nil
+    // VPN گوشی در لحظه‌ی خطا (۳.۱۵)؛ nil = نامشخص
+    var vpn: Bool? = nil
     let occurredAt: Int64
 
     enum CodingKeys: String, CodingKey {
-        case type, message, stacktrace, screen, endpoint
+        case type, message, stacktrace, screen, endpoint, vpn
         case httpCode = "http_code"
         case occurredAt = "occurred_at"
     }
