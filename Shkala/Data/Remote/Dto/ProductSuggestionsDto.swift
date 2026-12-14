@@ -76,6 +76,38 @@ struct SuggestionVariantDto: Decodable, Equatable {
     }
 }
 
+/// دکمه‌ی «محصولات پیشنهادی» صفحه‌ی محصول (product.suggestion_button در GET api/v2/products/{slug}) - همان دکمه‌ی سایت.
+/// null = پیشنهاد قابل نمایشی نیست. style: ۱ = کارت روشن با تصاویر (+N)، ۴ = نوار رنگ اصلی (۱ تا ۲ پیشنهاد = معادله با «+»).
+struct SuggestionButtonDto: Decodable, Equatable {
+    let title: String
+    let style: Int
+    let count: Int
+    let images: [SuggestionButtonImageDto]
+
+    enum CodingKeys: String, CodingKey { case title, style, count, images }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = c.lenientString(.title) ?? ""
+        style = c.lenientInt(.style) ?? 1
+        count = c.lenientInt(.count) ?? 0
+        images = c.lossyList(SuggestionButtonImageDto.self, .images) ?? []
+    }
+}
+
+struct SuggestionButtonImageDto: Decodable, Equatable {
+    let image: String?
+    let title: String
+
+    enum CodingKeys: String, CodingKey { case image, title }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        image = c.lenientString(.image)
+        title = c.lenientString(.title) ?? ""
+    }
+}
+
 struct SuggestionPropDto: Decodable, Equatable {
     let name: String
     let type: String

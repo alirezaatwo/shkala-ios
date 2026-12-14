@@ -124,6 +124,8 @@ struct RootView: View {
         case .suggestions(let panel):
             // «محصولات پیشنهادی» با داده‌ی نمونه (endpoint تا دیپلوی سرور روی سایت زنده نیست)
             ScreenshotSuggestionsHost(panel: panel).systemBarsBackground()
+        case .suggestionsPage:
+            ScreenshotSuggestionsHost(panel: false, page: true).systemBarsBackground()
         case .route(let name):
             AppRoot(isDarkTheme: mode.dark)
                 .systemBarsBackground()
@@ -197,8 +199,9 @@ struct ScreenshotMode {
         // مرحله‌ی ۴: صفحه‌ی محصول (اسلاگ خالی = پربازدیدترین محصول موجود) و شیت سبد خرید
         case product(String)
         case cart
-        // «محصولات پیشنهادی» (suggestions / suggestions:panel)
+        // «محصولات پیشنهادی» (suggestions / suggestions:panel / suggestions:page = دکمه‌ها + شیت دکمه با سبد نمونه)
         case suggestions(Bool)
+        case suggestionsPage
         // صفحه‌های تسویه‌حساب/پرداخت/سفارش‌ها که بدون ورود هم باز می‌شن (route:<نام>)
         case route(String)
     }
@@ -366,7 +369,7 @@ struct ScreenshotMode {
         case "maintenance-countdown": screen = .maintenance(true)
         case "product": screen = .product(parts.count > 1 ? parts[1...].joined(separator: ":") : "")
         case "cart": screen = .cart
-        case "suggestions": screen = .suggestions(parts.count > 1 && parts[1] == "panel")
+        case "suggestions": screen = parts.count > 1 && parts[1] == "page" ? .suggestionsPage : .suggestions(parts.count > 1 && parts[1] == "panel")
         case "route": screen = .route(parts.count > 1 ? parts[1] : "")
         default: screen = .main
         }
@@ -415,7 +418,22 @@ private struct ScreenshotUpdateDialogHost: View {
 /// فقط عکس‌برداری: شیت «محصولات پیشنهادی» با داده‌ی نمونه
 private struct ScreenshotSuggestionsHost: View {
     let panel: Bool
+    var page = false
     @Environment(\.shkColors) private var colors
+
+    // سبد نمونه: پیشنهاد ۱۱ با ۲ عدد (−) و پیشنهاد ۱۲ با حداقل سفارش ۲ (سطل زباله)
+    private static let cartFixture = """
+    {"status":"ok","total_price":0,"total_discount":0,"total_final_price":0,"items":[
+     {"id":501,"consignment_id":1,"inventory_id":101,"count":2,"price":2190000,"discount":0,"product":{"id":11,"title":"دوربین","slug":"cam-11","image":null}},
+     {"id":502,"consignment_id":1,"inventory_id":121,"count":2,"price":890000,"discount":0,"product":{"id":12,"title":"سیم","slug":"wire-12","image":null}}
+    ]}
+    """
+
+    private static let buttonsFixture = """
+    [{"title":"پیشنهاد ما برای تکمیل خریدتان","style":1,"count":5,"images":[{"image":null,"title":"a"},{"image":null,"title":"b"},{"image":null,"title":"c"}]},
+     {"title":"پیشنهاد ما برای تکمیل خریدتان","style":4,"count":2,"images":[{"image":null,"title":"a"},{"image":null,"title":"b"}]},
+     {"title":"لوازم جانبی پیشنهادی","style":4,"count":6,"images":[{"image":null,"title":"a"},{"image":null,"title":"b"},{"image":null,"title":"c"}]}]
+    """
 
     private static let fixture = """
     {"status":"ok","items":[
@@ -438,8 +456,28 @@ private struct ScreenshotSuggestionsHost: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            if page {
+                colors.background.ignoresSafeArea()
+                VStack(spacing: 10) {
+                    ForEach(Array(((try? JSONDecoder().decode([SuggestionButtonDto].self, from: Data(Self.buttonsFixture.utf8))) ?? []).enumerated()), id: \.offset) { _, b in
+                        ProductSuggestionsButton(data: b, mainImage: nil, onClick: {})
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 60)
+            }
             Color.black.opacity(0.4).ignoresSafeArea()
-            ProductSuggestionsSheet(suggestions: items, onDismiss: {}, onOpenProduct: { _ in }, onOpenCart: {}, initialPanelItemId: panel ? 13 : nil)
+            ProductSuggestionsSheet(
+                suggestions: items, onDismiss: {}, onOpenProduct: { _ in }, onOpenCart: {},
+                pageTitle: page ? "پیشنهاد ما برای تکمیل خریدتان" : nil,
+                initialPanelItemId: panel ? 13 : nil
+            )
+            .task {
+                if let cart = try? JSONDecoder().decode(CartResponse.self, from: Data(Self.cartFixture.utf8)) {
+                    CartViewModel.shared.setScreenshotItems(cart.items)
+                }
+            }
                 .frame(height: 640, alignment: .top)
                 .background(colors.background)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

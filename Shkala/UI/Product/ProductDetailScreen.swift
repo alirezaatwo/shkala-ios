@@ -112,6 +112,11 @@ private struct ProductDetailContent: View {
     // «محصولات پیشنهادی»: بعد از افزودن موفق گرفته می‌شن؛ اگه چیزی نبود همون پیام قبلی (toast)
     @State private var suggestions: [ProductSuggestionDto] = []
     @State private var showSuggestions = false
+    // «محصولات پیشنهادی»: شیت دکمه‌ی صفحه‌ی محصول؛ داده فقط با اولین باز شدن گرفته می‌شود (هیچ چیزی در بارگذاری صفحه)
+    @State private var showSuggestionsPage = false
+    @State private var pageSuggestions: [ProductSuggestionDto]? = nil
+    @State private var pageSuggestionsLoading = false
+    @State private var pageSuggestionsFailed = false
     @State private var quantity: Int
     @State private var showPriceChart = false
     @State private var inventories: [ProductInventoryDto]? = nil
@@ -363,6 +368,13 @@ private struct ProductDetailContent: View {
                             .padding(.horizontal, 16)
                         }
 
+                        // «محصولات پیشنهادی»: دکمه‌ی صفحه‌ی محصول (در سایت زیر باکس هشدار با همان عرض؛ اپ باکس هشدار ندارد
+                        // و هشدار آیکن گالری است، پس جایش همین‌جا بعد از بنر بروزرسانی و تمام‌عرض است)
+                        if let button = product.suggestionButton, button.count > 0 {
+                            ProductSuggestionsButton(data: button, mainImage: gallery.first?.link, onClick: openPageSuggestions)
+                                .padding(.horizontal, 16)
+                        }
+
                         // ================= فروشنده =================
                         SellerInfoCard(seller: selectedSeller, mainShopLogoUrl: productExtras?.mainShop?.logo, mainShopName: productExtras?.mainShop?.name)
                             .padding(.horizontal, 16)
@@ -455,6 +467,20 @@ private struct ProductDetailContent: View {
                 onDismiss: { showSuggestions = false },
                 onOpenProduct: { slug in closeSuggestions { onOpenRelatedProduct(slug) } },
                 onOpenCart: { closeSuggestions(then: onOpenCart) }
+            )
+            .shkSheetEnvironment()
+            .presentationDetents([.height(640), .large])
+        }
+        .sheet(isPresented: $showSuggestionsPage) {
+            ProductSuggestionsSheet(
+                suggestions: pageSuggestions ?? [],
+                onDismiss: { showSuggestionsPage = false },
+                onOpenProduct: { slug in closeSuggestionsPage { onOpenRelatedProduct(slug) } },
+                onOpenCart: { closeSuggestionsPage(then: onOpenCart) },
+                pageTitle: product.suggestionButton?.title ?? "",
+                loading: pageSuggestionsLoading,
+                failed: pageSuggestionsFailed,
+                onRetry: loadPageSuggestions
             )
             .shkSheetEnvironment()
             .presentationDetents([.height(640), .large])
@@ -1152,7 +1178,8 @@ private struct ProductDetailContent: View {
 
     private func onAddedToCart() {
         Task {
-            let items = await catalogRepository.getProductSuggestions(product.slug).filter { !$0.variants.isEmpty }
+            // for=page مثل سایت: پیشنهادهای داخل سبد هم می‌آیند (لیبل «در سبد» + تغییر تعداد)
+            let items = await catalogRepository.loadProductSuggestions(product.slug) ?? []
             if items.isEmpty {
                 ShkToast.shared.show("به سبد خرید اضافه شد")
             } else {
@@ -1160,6 +1187,27 @@ private struct ProductDetailContent: View {
                 showSuggestions = true
             }
         }
+    }
+
+    private func loadPageSuggestions() {
+        if pageSuggestionsLoading { return }
+        pageSuggestionsLoading = true
+        pageSuggestionsFailed = false
+        Task {
+            let items = await catalogRepository.loadProductSuggestions(product.slug)
+            if let items { pageSuggestions = items } else { pageSuggestionsFailed = true }
+            pageSuggestionsLoading = false
+        }
+    }
+
+    private func openPageSuggestions() {
+        if pageSuggestions == nil { loadPageSuggestions() }
+        showSuggestionsPage = true
+    }
+
+    private func closeSuggestionsPage(then action: @escaping () -> Void) {
+        showSuggestionsPage = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { action() }
     }
 
     /// بستن شیت پیشنهادها و بعد اجرای کار (iOS: شیت/صفحه‌ی بعدی فقط بعد از بسته‌شدن کامل شیت قبلی باز می‌شه)

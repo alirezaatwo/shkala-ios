@@ -26,12 +26,18 @@ extension CatalogRepository {
 
     /// «محصولات پیشنهادی» یک محصول (خطا = فهرست خالی؛ پاپ‌آپ فقط وقتی پیشنهادی هست باز می‌شه)
     func getProductSuggestions(_ slug: String) async -> [ProductSuggestionDto] {
+        await loadProductSuggestions(slug) ?? []
+    }
+
+    /// همان فهرست با for=page (مثل سایت: محصولات داخل سبد حذف نمی‌شوند)؛ nil = خطا (برای «تلاش دوباره» شیت دکمه‌ی صفحه‌ی محصول).
+    /// فقط پیشنهادهایی که تنوع دارند.
+    func loadProductSuggestions(_ slug: String) async -> [ProductSuggestionDto]? {
         do {
-            let response = try await ApiService.getProductSuggestions(slug)
-            if response.isSuccessful, let body = response.body { return body.items }
-            return []
+            let response = try await ApiService.getProductSuggestions(slug, forParam: "page")
+            if response.isSuccessful, let body = response.body { return body.items.filter { !$0.variants.isEmpty } }
+            return nil
         } catch {
-            return []
+            return nil
         }
     }
 }

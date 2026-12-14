@@ -82,35 +82,37 @@ final class CartViewModel: ObservableObject {
         }
     }
 
-    func increase(_ item: CartItemDto) {
+    /// onError: برای جاهایی غیر از صفحه‌ی سبد (مثل شیت محصولات پیشنهادی) که خطا را خودشان (toast) نشان می‌دهند
+    func increase(_ item: CartItemDto, onError: ((String) -> Void)? = nil) {
         setPending(item.id, true)
         Task {
             switch await repository.increase(consignmentItemId: item.id, inventoryId: item.inventoryId) {
             case .success(let updated): replaceItem(updated)
-            case .error(let message): uiState.errorMessage = message
+            case .error(let message): if let onError { onError(message) } else { uiState.errorMessage = message }
             }
             setPending(item.id, false)
             recomputeTotalsLocally()
         }
     }
 
-    func decrease(_ item: CartItemDto) {
+    func decrease(_ item: CartItemDto, onError: ((String) -> Void)? = nil) {
         setPending(item.id, true)
         Task {
             switch await repository.decrease(consignmentItemId: item.id, inventoryId: item.inventoryId) {
             case .success(let updated): replaceItem(updated)
-            case .error(let message): uiState.errorMessage = message
+            case .error(let message): if let onError { onError(message) } else { uiState.errorMessage = message }
             }
             setPending(item.id, false)
             recomputeTotalsLocally()
         }
     }
 
-    func remove(_ item: CartItemDto) {
+    func remove(_ item: CartItemDto, onError: ((String) -> Void)? = nil) {
         setPending(item.id, true)
         Task {
-            if case .success = await repository.remove(consignmentItemId: item.id) {
-                uiState.items.removeAll { $0.id == item.id }
+            switch await repository.remove(consignmentItemId: item.id) {
+            case .success: uiState.items.removeAll { $0.id == item.id }
+            case .error(let message): onError?(message)
             }
             setPending(item.id, false)
             recomputeTotalsLocally()
@@ -118,6 +120,9 @@ final class CartViewModel: ObservableObject {
     }
 
     func consumeError() { uiState.errorMessage = nil }
+
+    /// فقط حالت عکس‌برداری CI: سبد نمونه (لیبل «در سبد» شیت محصولات پیشنهادی)
+    func setScreenshotItems(_ items: [CartItemDto]) { uiState.items = items }
 
     private func replaceItem(_ updated: CartItemDto) {
         uiState.items = uiState.items.map { $0.id == updated.id ? updated : $0 }
