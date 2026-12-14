@@ -95,6 +95,9 @@ shot 48a-suggestions        -shkScreen suggestions
 shot 48b-suggestions-dark   -shkScreen suggestions -shkDark
 shot 48c-suggestions-panel  -shkScreen suggestions:panel
 shot 48d-suggestions-pnl-dk -shkScreen suggestions:panel -shkDark
+# دکمه‌ی صفحه‌ی محصول (طرح ۱ و ۴) + شیت دکمه با سبد نمونه (لیبل سبز + تعداد قابل تغییر)
+shot 48e-suggestions-page    -shkScreen suggestions:page
+shot 48f-suggestions-page-dk -shkScreen suggestions:page -shkDark
 # صفحه‌های بعد از سبد (بدون ورود): نتیجه‌ی سفارش، فرم آدرس، نقشه، سفارش‌ها، تسویه‌حساب
 WAIT=8  shot 50-order-success     -shkScreen route:order-success
 WAIT=8  shot 51-order-review      -shkScreen route:order-review

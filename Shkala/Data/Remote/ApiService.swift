@@ -189,9 +189,9 @@ enum ApiService {
         try await api.call(.get, "api/v2/products/\(enc(slug))/inventories", as: ProductInventoriesResponse.self)
     }
 
-    /// «محصولات پیشنهادی» بعد از افزودن به سبد (با توکن: بدون محصولات سبد همین کاربر)
-    static func getProductSuggestions(_ slug: String) async throws -> ApiResponse<ProductSuggestionsResponse> {
-        try await api.call(.get, "api/v2/products/\(enc(slug))/suggestions", as: ProductSuggestionsResponse.self)
+    /// «محصولات پیشنهادی» (for=page: محصولات داخل سبد هم می‌آیند و در اپ «در سبد» + تغییر تعداد می‌خورند)
+    static func getProductSuggestions(_ slug: String, forParam: String?) async throws -> ApiResponse<ProductSuggestionsResponse> {
+        try await api.call(.get, "api/v2/products/\(enc(slug))/suggestions", query: ["for": forParam], as: ProductSuggestionsResponse.self)
     }
 
     static func toggleFavorite(_ productId: Int) async throws -> ApiResponse<ToggleFavoriteResponse> {

@@ -131,6 +131,8 @@ struct ProductDetailDto: ShkDTO, Equatable {
     let productStatisticsStatus: String?
     // A14: درگاه‌های قسطیِ فعال (کلید افزوده؛ اگه سرور نفرسته، کارت قسطی نمایش داده نمی‌شه)
     let installmentGateways: [InstallmentGatewayDto]?
+    // «محصولات پیشنهادی»: دکمه‌ی صفحه‌ی محصول (کلید افزوده؛ null یا سرور قدیمی = بدون دکمه)
+    let suggestionButton: SuggestionButtonDto?
 
     enum CodingKeys: String, CodingKey {
         case id, title, slug, content, guide, images, inventory, brand, specifications, tabs, category, warnings, uuid
@@ -141,6 +143,7 @@ struct ProductDetailDto: ShkDTO, Equatable {
         case viewCount = "view_count", favoritesCount = "favorites_count", cartCount = "cart_count"
         case productStatisticsStatus = "product_statistics_status"
         case installmentGateways = "installment_gateways"
+        case suggestionButton = "suggestion_button"
     }
 
     init(from decoder: Decoder) throws {
@@ -174,6 +177,7 @@ struct ProductDetailDto: ShkDTO, Equatable {
         cartCount = c.lenientInt64(.cartCount)
         productStatisticsStatus = c.lenientString(.productStatisticsStatus)
         installmentGateways = c.lossyList(InstallmentGatewayDto.self, .installmentGateways)
+        suggestionButton = try? c.decodeIfPresent(SuggestionButtonDto.self, forKey: .suggestionButton)
     }
 
     var galleryImages: [ProductImageDto] {
