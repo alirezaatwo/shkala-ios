@@ -19,6 +19,15 @@ struct MyCommentsScreen: View {
     @State private var isLoading = true
     @State private var errorMessage: String? = nil
 
+    // §25 «دیدگاه‌ها و پاداش»: فقط وقتی پاداش دیدگاه یک‌بار روشن شده (visible) سه زبانه دارد؛ وگرنه صفحه مثل قبل
+    private let rewardRepository = ReviewRewardRepository()
+    @State private var overview: ReviewRewardsResponse? = nil
+    @State private var overviewLoading = true
+    // ۰ منتظر دیدگاه (پیش‌فرض مثل سایت)، ۱ دیدگاه‌های من، ۲ صندوق پاداش
+    @State private var tab = 0
+    private var rewardsVisible: Bool { overview?.visible == true }
+    private var currentTab: Int { rewardsVisible ? tab : 1 }
+
     private var query: String? {
         let q = searchText.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? nil : q
@@ -38,10 +47,61 @@ struct MyCommentsScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             SitePageTopBar(
-                title: "دیدگاه‌های من",
+                title: rewardsVisible ? "دیدگاه‌ها و پاداش" : "دیدگاه‌های من",
                 onBack: onBack,
-                subtitle: (!isLoading && errorMessage == nil && !comments.isEmpty) ? "\(comments.count.toPersianDigits()) دیدگاه" : nil
+                subtitle: (currentTab == 1 && !isLoading && errorMessage == nil && !comments.isEmpty) ? "\(comments.count.toPersianDigits()) دیدگاه" : nil
             )
+
+            if rewardsVisible {
+                SiteSegmentedTabs(
+                    tabs: [("منتظر دیدگاه", nil), ("دیدگاه‌های من", nil), ("صندوق پاداش", nil)],
+                    selectedIndex: currentTab,
+                    onSelect: { tab = $0 }
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            }
+
+            if overviewLoading {
+                SiteLoading(message: "در حال دریافت دیدگاه‌ها", icon: RemixIcons.ChatQuoteLine)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if currentTab == 0 {
+                AwaitingReviewsTab(
+                    overview: overview,
+                    onRefresh: {
+                        if case .success(let data) = await rewardRepository.getOverview() { overview = data }
+                    },
+                    onOpenProduct: onOpenProduct
+                )
+            } else if currentTab == 2 {
+                RewardBoxTab(repository: rewardRepository, onOpenProduct: onOpenProduct)
+            } else {
+                commentsTab
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(colors.background.ignoresSafeArea())
+        .task {
+            if case .success(let data) = await rewardRepository.getOverview() { overview = data }
+            overviewLoading = false
+        }
+        .task(id: searchText) {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            if Task.isCancelled { return }
+            isLoading = true
+            switch await repository.getMyComments(search: query) {
+            case .success(let data):
+                comments = data
+                errorMessage = nil
+            case .error(let message):
+                errorMessage = message
+            }
+            isLoading = false
+        }
+    }
+
+    private var commentsTab: some View {
+        VStack(spacing: 0) {
             SiteSearchField(value: $searchText, placeholder: "جستجو در متن دیدگاه‌ها...")
                 .padding(.horizontal, 16)
             Spacer().frame(height: 4)
@@ -85,20 +145,6 @@ struct MyCommentsScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(colors.background.ignoresSafeArea())
-        .task(id: searchText) {
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            if Task.isCancelled { return }
-            isLoading = true
-            switch await repository.getMyComments(search: query) {
-            case .success(let data):
-                comments = data
-                errorMessage = nil
-            case .error(let message):
-                errorMessage = message
-            }
-            isLoading = false
-        }
     }
 }
 
@@ -135,6 +181,17 @@ private struct CommentCard: View {
                     Spacer().frame(width: 6)
                     RemixIcon(RemixIcons.ArrowLeftSLine, tint: colors.onSurfaceVariant, size: 20)
                 }
+            }
+
+            // §25: وضعیت پاداش این دیدگاه (مثل چیپ پنل کاربر سایت)
+            if let r = comment.reward {
+                let label = r.status == "pending" ? "در انتظار تأیید" : (r.status == "granted" ? "واریز شد" : "بدون پاداش")
+                let withAmount = r.amount > 0 && (r.status == "pending" || r.status == "granted")
+                Spacer().frame(height: 10)
+                RewardChip(
+                    text: withAmount ? "\(label): \(formatTomanFa(r.amount)) تومان" : label,
+                    muted: r.status != "pending" && r.status != "granted"
+                )
             }
 
             Spacer().frame(height: 12)

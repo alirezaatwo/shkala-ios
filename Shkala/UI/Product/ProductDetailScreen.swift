@@ -136,6 +136,8 @@ private struct ProductDetailContent: View {
     @State private var commentsHasMore = false
     @State private var showWriteReview = false
     @State private var isSubmittingReview = false
+    // §25 پاداش دیدگاه: با باز شدن فرم از سرور گرفته می‌شود (nil = فرم بدون پاداش)
+    @State private var reviewReward: ProductReviewRewardDto? = nil
     @State private var questionsInfo: QuestionsInfoDto? = nil
     @State private var questions: [ProductQuestionDto] = []
     @State private var questionsPage = 1
@@ -495,9 +497,16 @@ private struct ProductDetailContent: View {
                 onDismiss: { showWriteReview = false },
                 // ضمیمه‌ی تصاویر خریدار به دیدگاه - فقط برای خریداران این محصول (مثل سایت)
                 canAttachImages: viewerIsBuyer,
-                onSubmit: submitReview
+                onSubmit: submitReview,
+                reward: reviewReward
             )
             .shkSheetEnvironment()
+        }
+        .onChange(of: showWriteReview) { open in
+            guard open else { return }
+            reviewReward = nil
+            let slug = product.slug
+            Task { reviewReward = await reviewsRepository.getReviewReward(slug) }
         }
         .fullScreenCover(item: $lightbox) { request in
             ImageLightbox(
@@ -1069,7 +1078,12 @@ private struct ProductDetailContent: View {
             isSubmittingReview = false
             switch result {
             case .success(let body):
-                ShkToast.shared.show(body.message ?? "دیدگاه ثبت شد")
+                let rewardAmount = body.reward?.amount ?? 0
+                if rewardAmount > 0 {
+                    ShkToast.shared.show("دیدگاه شما ثبت شد؛ \(formatTomanFa(rewardAmount)) تومان پاداش پس از تأیید به صندوق پاداش شما واریز می‌شود.", long: true)
+                } else {
+                    ShkToast.shared.show(body.message ?? "دیدگاه ثبت شد")
+                }
                 showWriteReview = false
                 loadComments(1)
             case .error(let message):

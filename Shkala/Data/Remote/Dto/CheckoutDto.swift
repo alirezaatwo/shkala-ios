@@ -294,11 +294,14 @@ struct FinancialDto: ShkDTO, Equatable {
 struct PaymentGatewaysResponse: ShkDTO {
     let status: String
     let gateways: [PaymentGatewayDto]
-    enum CodingKeys: String, CodingKey { case status, gateways }
+    // §25: قوانین «صندوق پاداش» (null = صندوق خالی / خاموش)
+    let rewardBox: RewardBoxRulesDto?
+    enum CodingKeys: String, CodingKey { case status, gateways, rewardBox = "reward_box" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         status = c.lenientString(.status) ?? ""
         gateways = c.lossyList(PaymentGatewayDto.self, .gateways) ?? []
+        rewardBox = try? c.decodeIfPresent(RewardBoxRulesDto.self, forKey: .rewardBox)
     }
 }
 
@@ -350,8 +353,11 @@ struct PayResponse: ShkDTO {
     // فاز ۱۴: وقتی کل مبلغ با کیف پول پرداخت بشه، دیگه نیازی به وب‌ویوی بانک نیست
     let paidByWallet: Bool
     let orderUuid: String?
+    // §25: مبلغ پرداخت‌شده از صندوق پاداش
+    let rewardBoxUsed: Int64?
     enum CodingKeys: String, CodingKey {
         case status, message, action, method, inputs, bridgeUrl = "bridge_url", paidByWallet = "paid_by_wallet", orderUuid = "order_uuid"
+        case rewardBoxUsed = "reward_box_used"
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -374,6 +380,7 @@ struct PayResponse: ShkDTO {
         bridgeUrl = c.lenientString(.bridgeUrl)
         paidByWallet = c.lenientBool(.paidByWallet) ?? false
         orderUuid = c.lenientString(.orderUuid)
+        rewardBoxUsed = c.lenientInt64(.rewardBoxUsed)
     }
 }
 
@@ -385,9 +392,11 @@ struct CardToCardResponse: ShkDTO {
     let paidByWallet: Bool
     let walletUsed: Int64?
     let cardToCardAmount: Int64?
+    // §25: مبلغ پرداخت‌شده از صندوق پاداش
+    let rewardBoxUsed: Int64?
     enum CodingKeys: String, CodingKey {
         case status, message, orderUuid = "order_uuid", paidByWallet = "paid_by_wallet"
-        case walletUsed = "wallet_used", cardToCardAmount = "card_to_card_amount"
+        case walletUsed = "wallet_used", cardToCardAmount = "card_to_card_amount", rewardBoxUsed = "reward_box_used"
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -397,6 +406,7 @@ struct CardToCardResponse: ShkDTO {
         paidByWallet = c.lenientBool(.paidByWallet) ?? false
         walletUsed = c.lenientInt64(.walletUsed)
         cardToCardAmount = c.lenientInt64(.cardToCardAmount)
+        rewardBoxUsed = c.lenientInt64(.rewardBoxUsed)
     }
 }
 

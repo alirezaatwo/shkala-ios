@@ -349,23 +349,47 @@ enum ApiService {
         try await api.call(.get, "api/v2/payment-gateways", as: PaymentGatewaysResponse.self)
     }
 
-    static func pay(paymentGateway: String, description: String? = nil, useWallet: Int? = nil) async throws -> ApiResponse<PayResponse> {
+    // §25: صندوق پاداش (بدون مبلغ = حداکثر مجاز)
+    static func pay(paymentGateway: String, description: String? = nil, useWallet: Int? = nil,
+                    useRewardBox: Int? = nil, rewardBoxAmount: Int64? = nil) async throws -> ApiResponse<PayResponse> {
         try await api.call(.post, "api/v2/checkout/pay", form: [
             "payment_gateway": paymentGateway, "description": description, "use_wallet": useWallet.map(String.init),
+            "use_reward_box": useRewardBox.map(String.init), "reward_box_amount": rewardBoxAmount.map(String.init),
         ], as: PayResponse.self)
     }
 
     // فاز ۱۵: پرداخت ترکیبی کیف پول + کارت‌به‌کارت - اگه کل مبلغ با کیف پول پوشش داده بشه نیازی به رسید نیست
-    static func payCardToCard(receipt: MultipartPart?, useWallet: Bool) async throws -> ApiResponse<CardToCardResponse> {
+    static func payCardToCard(receipt: MultipartPart?, useWallet: Bool, rewardBoxAmount: Int64 = 0) async throws -> ApiResponse<CardToCardResponse> {
         var parts: [MultipartPart] = []
         if let receipt { parts.append(receipt) }
         if useWallet { parts.append(.text("use_wallet", "1")) }
+        if rewardBoxAmount > 0 {
+            parts.append(.text("use_reward_box", "1"))
+            parts.append(.text("reward_box_amount", String(rewardBoxAmount)))
+        }
         return try await api.callMultipart(.post, "api/v2/checkout/pay/card-to-card", parts: parts, as: CardToCardResponse.self)
     }
 
     // ثبت سفارش و پرداخت با هماهنگی کارشناس فروشگاه (مکانیزم کارت‌به‌کارت با رسید خودکار)
-    static func payCoordinated(description: String? = nil) async throws -> ApiResponse<CardToCardResponse> {
-        try await api.call(.post, "api/v2/checkout/pay/coordinated", form: ["description": description], as: CardToCardResponse.self)
+    static func payCoordinated(description: String? = nil, rewardBoxAmount: Int64 = 0) async throws -> ApiResponse<CardToCardResponse> {
+        try await api.call(.post, "api/v2/checkout/pay/coordinated", form: [
+            "description": description,
+            "use_reward_box": rewardBoxAmount > 0 ? "1" : nil, "reward_box_amount": rewardBoxAmount > 0 ? String(rewardBoxAmount) : nil,
+        ], as: CardToCardResponse.self)
+    }
+
+    // ---- پاداش دیدگاه و صندوق پاداش (§25) ----
+
+    static func getReviewRewards() async throws -> ApiResponse<ReviewRewardsResponse> {
+        try await api.call(.get, "api/v2/review-rewards", as: ReviewRewardsResponse.self)
+    }
+
+    static func getRewardBox(page: Int = 1) async throws -> ApiResponse<RewardBoxLedgerResponse> {
+        try await api.call(.get, "api/v2/review-rewards/box", query: ["page": String(page)], as: RewardBoxLedgerResponse.self)
+    }
+
+    static func getProductReviewReward(_ slug: String) async throws -> ApiResponse<ProductReviewRewardDto> {
+        try await api.call(.get, "api/v2/products/\(enc(slug))/review-reward", as: ProductReviewRewardDto.self)
     }
 
     static func getOrderStatus(uuid: String) async throws -> ApiResponse<OrderStatusResponse> {

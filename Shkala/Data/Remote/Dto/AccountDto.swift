@@ -121,9 +121,11 @@ struct UserCommentDto: ShkDTO, Identifiable {
     let productStatus: String?
     let answer: String?
     let product: UserCommentProductDto?
+    // §25: پاداش این دیدگاه
+    let reward: CommentRewardDto?
 
     enum CodingKeys: String, CodingKey {
-        case id, content, product
+        case id, content, product, reward
         case answer = "get_answer"
         case strengths = "get_strengths", weakness = "get_weakness", isBuyer = "is_buyer", buySuggest = "buy_suggest"
         case jalaliCreatedAt = "jalali_created_at", voteUp = "vote_up", voteDown = "vote_down"
@@ -143,6 +145,7 @@ struct UserCommentDto: ShkDTO, Identifiable {
         productStatus = c.lenientString(.productStatus)
         answer = c.lenientString(.answer)
         product = try? c.decodeIfPresent(UserCommentProductDto.self, forKey: .product)
+        reward = try? c.decodeIfPresent(CommentRewardDto.self, forKey: .reward)
     }
 }
 

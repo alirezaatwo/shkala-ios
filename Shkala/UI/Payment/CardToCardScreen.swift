@@ -20,6 +20,9 @@ struct CardToCardScreen: View {
     private let useWallet = false
     private let walletToggledOnCheckout = PaymentFlowState.shared.useWallet
     private let walletUsed: Int64 = 0
+    // §25: بخش پرداختی از «صندوق پاداش» (انتخاب‌شده در تسویه‌حساب) از مبلغ واریز کم می‌شه
+    private let rewardBoxSelected = PaymentFlowState.shared.rewardBoxAmount
+    private var rewardBoxUsed: Int64 { min(rewardBoxSelected, totalFinalPrice) }
 
     @State private var pickedImage: Data? = nil
     @State private var pickerItem: PhotosPickerItem? = nil
@@ -30,7 +33,7 @@ struct CardToCardScreen: View {
     @State private var walletBalance: Int64 = 0
     @State private var isLoadingSummary = true
 
-    private var payableByCardToCard: Int64 { max(0, totalFinalPrice - walletUsed) }
+    private var payableByCardToCard: Int64 { max(0, totalFinalPrice - walletUsed - rewardBoxUsed) }
 
     var body: some View {
         if let gateway {
@@ -70,6 +73,11 @@ struct CardToCardScreen: View {
                                 SiteKeyValueRow(label: "کسر از کیف پول", value: "\(formatTomanFa(walletUsed))- تومان",
                                                 icon: RemixIcons.Wallet3Line, valueColor: colors.error)
                             }
+                            if rewardBoxUsed > 0 {
+                                SiteDashedDivider()
+                                SiteKeyValueRow(label: "پرداخت از صندوق پاداش", value: "\(formatTomanFa(rewardBoxUsed))- تومان",
+                                                icon: RemixIcons.CopperCoinLine, valueColor: RewardGold)
+                            }
                             if walletToggledOnCheckout {
                                 SiteDashedDivider()
                                 Text("در پرداخت کارت‌به‌کارت، موجودی کیف پول اعمال نمی‌شود و کل مبلغ سفارش باید واریز شود.")
@@ -99,9 +107,11 @@ struct CardToCardScreen: View {
                         Spacer().frame(height: 12)
                         SiteCard {
                             HStack(spacing: 0) {
-                                SiteIconBadge(icon: RemixIcons.Wallet3Line, tint: SiteStatusColors.Success)
+                                SiteIconBadge(icon: rewardBoxUsed > 0 ? RemixIcons.CopperCoinFill : RemixIcons.Wallet3Line, tint: SiteStatusColors.Success)
                                 Spacer().frame(width: 12)
-                                Text("کل مبلغ این سفارش با کیف پول شما پوشش داده می‌شه و نیازی به واریز کارت‌به‌کارت نیست.")
+                                Text(rewardBoxUsed > 0
+                                     ? "کل مبلغ این سفارش از صندوق پاداش شما پرداخت می‌شه و نیازی به واریز کارت‌به‌کارت نیست."
+                                     : "کل مبلغ این سفارش با کیف پول شما پوشش داده می‌شه و نیازی به واریز کارت‌به‌کارت نیست.")
                                     .shkFont(13, lineHeight: 22)
                                     .foregroundColor(colors.onSurface)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -161,7 +171,7 @@ struct CardToCardScreen: View {
         isSubmitting = true
         let receipt = needsReceipt ? pickedImage : nil
         Task {
-            switch await repository.payCardToCard(receipt: receipt, useWallet: useWallet) {
+            switch await repository.payCardToCard(receipt: receipt, useWallet: useWallet, rewardBoxAmount: rewardBoxUsed) {
             case .success(let uuid):
                 isSubmitting = false
                 onSubmitted(uuid)
