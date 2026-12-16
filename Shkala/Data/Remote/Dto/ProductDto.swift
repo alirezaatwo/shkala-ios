@@ -813,12 +813,15 @@ struct SubmitResponse: ShkDTO {
     let status: String?
     let published: Bool
     let message: String?
-    enum CodingKeys: String, CodingKey { case status, published, message }
+    // §25: پاداش تخمینی دیدگاه ثبت‌شده (فقط پاسخ ثبت دیدگاه محصول)
+    let reward: SubmittedReviewRewardDto?
+    enum CodingKeys: String, CodingKey { case status, published, message, reward }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         status = c.lenientString(.status)
         published = c.lenientBool(.published) ?? false
         message = c.lenientString(.message)
+        reward = try? c.decodeIfPresent(SubmittedReviewRewardDto.self, forKey: .reward)
     }
 }
 

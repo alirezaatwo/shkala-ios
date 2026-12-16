@@ -103,6 +103,11 @@ struct ProductReviewsRepository {
         }
     }
 
+    /** §25: مبالغ پاداش فرم دیدگاه این کالا (nil = بدون پاداش / سرور قدیمی) */
+    func getReviewReward(_ slug: String) async -> ProductReviewRewardDto? {
+        await ReviewRewardRepository().getProductReward(slug)
+    }
+
     func submitComment(
         slug: String, content: String, rating: Int, suggestion: Bool?,
         strengths: [String], weakness: [String], images: [Data]?

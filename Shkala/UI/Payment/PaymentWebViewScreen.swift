@@ -105,7 +105,7 @@ final class PaymentWebModel: ObservableObject {
             return
         }
         Task {
-            switch await repository.pay(paymentGateway: gatewayId, useWallet: flow.useWallet) {
+            switch await repository.pay(paymentGateway: gatewayId, useWallet: flow.useWallet, rewardBoxAmount: flow.rewardBoxAmount) {
             case .success(let data):
                 if data.paidByWallet {
                     // فاز ۱۴: کل مبلغ با کیف پول پرداخت شد - نیازی به وب‌ویوی بانک نیست

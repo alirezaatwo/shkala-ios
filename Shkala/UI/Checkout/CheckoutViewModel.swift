@@ -33,6 +33,32 @@ struct CheckoutUiState {
     // وضعیت کسر از کیف پول قبل از انتخاب روش آفلاین - وقتی کاربر دوباره درگاه بانکی
     // رو انتخاب کنه، دوباره اعمال می‌شه
     var savedUseWallet = false
+    // §25: «صندوق پاداش» - قوانین از سرور، سوییچ و مبلغ دلخواه (nil = حداکثر مجاز)
+    var rewardBox: RewardBoxRulesDto? = nil
+    // مثل سایت: وقتی صندوق قابل استفاده است، پیش‌فرض روشن و با حداکثر مبلغ
+    var useRewardBox = true
+    var rewardBoxInput: Int64? = nil
+
+    /** صندوق با روش پرداخت انتخاب‌شده قابل استفاده است؟ (اقساطی‌ها نه) */
+    var rewardBoxGatewayAllowed: Bool {
+        guard let id = selectedGatewayId else { return true }
+        return rewardBox?.excludedGateways.contains(id) != true
+    }
+
+    /** سقف و دلیل محدودیت صندوق برای مبلغ فعلی سبد (مثل سایت) */
+    var rewardBoxLimit: RewardBoxLimit {
+        rewardBox?.limits(total: financial?.totalFinalPrice ?? 0, hasCoupon: hasAppliedDiscount) ?? RewardBoxLimit(max: 0, reason: "empty")
+    }
+
+    /** مبلغی که واقعاً از صندوق پرداخت می‌شه */
+    var rewardBoxUse: Int64 {
+        if !useRewardBox || !rewardBoxGatewayAllowed { return 0 }
+        let mx = rewardBoxLimit.max
+        return max(0, min(rewardBoxInput ?? mx, mx))
+    }
+
+    /** مبلغ بعد از صندوق (پایه‌ی کیف پول و درگاه) */
+    var payBase: Int64 { max(0, (financial?.totalFinalPrice ?? 0) - rewardBoxUse) }
 
     /** روش‌هایی که (طبق منطق کارت‌به‌کارت اسکریپت) کیف پول در اون‌ها اعمال نمی‌شه؛ کد تخفیف اعمال می‌شه */
     var isOfflineMethod: Bool { isOfflineGateway(selectedGatewayId) }
@@ -40,7 +66,7 @@ struct CheckoutUiState {
     /** برآورد مبلغی که اگه درگاه بانکی انتخاب بشه به درگاه می‌ره (برای سقف زرین‌پال) */
     var onlinePayableEstimate: Int64 {
         if !isOfflineMethod { return payableAfterWallet }
-        let total = financial?.totalFinalPrice ?? 0
+        let total = payBase
         return savedUseWallet ? max(0, total - walletBalance) : total
     }
 
@@ -70,13 +96,13 @@ struct CheckoutUiState {
 
     /** مبلغ نهایی قابل‌پرداخت با در نظر گرفتن کسر از کیف پول (برای نمایش لحظه‌ای) */
     var payableAfterWallet: Int64 {
-        let total = financial?.totalFinalPrice ?? 0
+        let total = payBase
         return useWallet ? max(0, total - walletBalance) : total
     }
 
     /** مقداری که واقعاً از کیف پول کسر می‌شه (بیشتر از مبلغ نهایی نمی‌شه) */
     var walletDeductionAmount: Int64 {
-        let total = financial?.totalFinalPrice ?? 0
+        let total = payBase
         return useWallet ? min(walletBalance, total) : 0
     }
 
@@ -138,9 +164,10 @@ final class CheckoutViewModel: ObservableObject {
         uiState.gatewaysError = nil
         Task {
             switch await repository.getPaymentGateways() {
-            case .success(let list):
+            case .success(let body):
                 uiState.isLoadingGateways = false
-                uiState.gateways = list
+                uiState.gateways = body.gateways
+                uiState.rewardBox = body.rewardBox
             case .error(let message):
                 uiState.isLoadingGateways = false
                 uiState.gatewaysError = message
@@ -189,7 +216,7 @@ final class CheckoutViewModel: ObservableObject {
         if uiState.isPlacingOrder { return }
         uiState.isPlacingOrder = true
         Task {
-            switch await repository.payCoordinated() {
+            switch await repository.payCoordinated(rewardBoxAmount: uiState.rewardBoxUse) {
             case .success(let uuid):
                 uiState.isPlacingOrder = false
                 onPlaced(uuid)
@@ -253,10 +280,12 @@ final class CheckoutViewModel: ObservableObject {
 
         if case .success(let body) = shippingResult { applyShipping(body) }
         switch gatewaysResult {
-        case .success(let newGateways):
+        case .success(let body):
+            let newGateways = body.gateways
             // اگه درگاه انتخاب‌شده دیگه در فهرست نیست، انتخاب پاک می‌شه تا پیش‌فرض دوباره انتخاب بشه
             let keepSelected = newGateways.contains { $0.id == uiState.selectedGatewayId }
             uiState.gateways = newGateways
+            uiState.rewardBox = body.rewardBox
             uiState.isLoadingGateways = false
             uiState.gatewaysError = nil
             if !keepSelected { uiState.selectedGatewayId = nil }
@@ -304,6 +333,17 @@ final class CheckoutViewModel: ObservableObject {
     }
 
     /** فاز ۱۴: کسر از کیف پول - فقط یه محاسبه‌ی لحظه‌ای محلیه، نیازی به سرور نداره */
+    /** §25: سوییچ «صندوق پاداش» (روشن = حداکثر مجاز) */
+    func toggleRewardBox(_ enabled: Bool) {
+        uiState.useRewardBox = enabled
+        uiState.rewardBoxInput = nil
+    }
+
+    /** مبلغ دلخواه از صندوق (nil = حداکثر مجاز) - سقف را rewardBoxUse اعمال می‌کند */
+    func setRewardBoxAmount(_ amount: Int64?) {
+        uiState.rewardBoxInput = amount.map { max(0, $0) }
+    }
+
     func toggleWallet(_ enabled: Bool) {
         if uiState.isOfflineMethod { return }
         uiState.useWallet = enabled
@@ -411,6 +451,8 @@ final class PaymentFlowState: ObservableObject {
     @Published var useWallet = false
     // فاز ۳۱: مبلغ نهایی قابل‌پرداخت (بعد از کسر کیف پول)
     @Published var payableAmount: Int64 = 0
+    // §25: مبلغ انتخاب‌شده از «صندوق پاداش» در تسویه‌حساب (برای درگاه و کارت‌به‌کارت)
+    @Published var rewardBoxAmount: Int64 = 0
     // فاز ۱۶: پیام واقعی خطا (از سرور یا وب‌ویو) وقتی پرداخت ناموفق می‌شه
     @Published var lastErrorMessage: String? = nil
 }

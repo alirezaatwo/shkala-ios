@@ -85,10 +85,11 @@ struct CheckoutRepository {
         }
     }
 
-    func getPaymentGateways() async -> ApiResult<[PaymentGatewayDto]> {
+    /** درگاه‌ها + قوانین «صندوق پاداش» (§25) */
+    func getPaymentGateways() async -> ApiResult<PaymentGatewaysResponse> {
         await safeCall {
             let r = try await ApiService.getPaymentGateways()
-            if r.isSuccessful, let body = r.body { return .success(body.gateways) }
+            if r.isSuccessful, let body = r.body { return .success(body) }
             return .error("دریافت درگاه‌های پرداخت با خطا مواجه شد.")
         }
     }
@@ -121,16 +122,20 @@ struct CheckoutRepository {
         }
     }
 
-    func pay(paymentGateway: String, description: String? = nil, useWallet: Bool = false) async -> ApiResult<PayResponse> {
+    /** rewardBoxAmount > 0 = پرداخت این مبلغ از «صندوق پاداش» (§25) */
+    func pay(paymentGateway: String, description: String? = nil, useWallet: Bool = false, rewardBoxAmount: Int64 = 0) async -> ApiResult<PayResponse> {
         await safeCall {
-            let r = try await ApiService.pay(paymentGateway: paymentGateway, description: description, useWallet: useWallet ? 1 : nil)
+            let r = try await ApiService.pay(
+                paymentGateway: paymentGateway, description: description, useWallet: useWallet ? 1 : nil,
+                useRewardBox: rewardBoxAmount > 0 ? 1 : nil, rewardBoxAmount: rewardBoxAmount > 0 ? rewardBoxAmount : nil
+            )
             if r.isSuccessful, let body = r.body, body.action != nil || body.paidByWallet { return .success(body) }
             return .error(r.body?.message ?? "شروع پرداخت با خطا مواجه شد.")
         }
     }
 
     /** فاز ۱۵: پرداخت ترکیبی کیف پول + کارت‌به‌کارت - اگه کل مبلغ با کیف پول پوشش داده بشه receipt نال می‌مونه */
-    func payCardToCard(receipt: Data?, useWallet: Bool = false) async -> ApiResult<String> {
+    func payCardToCard(receipt: Data?, useWallet: Bool = false, rewardBoxAmount: Int64 = 0) async -> ApiResult<String> {
         await safeCall {
             let part = receipt.map { data -> MultipartPart in
                 let isPng = isPngData(data)
@@ -140,16 +145,16 @@ struct CheckoutRepository {
                     mimeType: isPng ? "image/png" : "image/jpeg"
                 )
             }
-            let r = try await ApiService.payCardToCard(receipt: part, useWallet: useWallet)
+            let r = try await ApiService.payCardToCard(receipt: part, useWallet: useWallet, rewardBoxAmount: rewardBoxAmount)
             if r.isSuccessful, let uuid = r.body?.orderUuid { return .success(uuid) }
             return .error(r.body?.message ?? "ثبت سفارش با خطا مواجه شد.")
         }
     }
 
     /** پرداخت با هماهنگی کارشناس فروشگاه - خروجی: شناسه‌ی سفارش ثبت‌شده */
-    func payCoordinated(description: String? = nil) async -> ApiResult<String> {
+    func payCoordinated(description: String? = nil, rewardBoxAmount: Int64 = 0) async -> ApiResult<String> {
         await safeCall {
-            let r = try await ApiService.payCoordinated(description: description ?? "")
+            let r = try await ApiService.payCoordinated(description: description ?? "", rewardBoxAmount: rewardBoxAmount)
             if r.isSuccessful, let uuid = r.body?.orderUuid { return .success(uuid) }
             return .error(r.body?.message ?? parseMessage(r.errorBody) ?? "ثبت سفارش با خطا مواجه شد.")
         }

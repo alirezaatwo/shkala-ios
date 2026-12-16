@@ -85,6 +85,7 @@ struct CheckoutScreen: View {
         let flow = PaymentFlowState.shared
         flow.useWallet = s.useWallet && !s.isOfflineMethod
         flow.payableAmount = s.payableAfterWallet
+        flow.rewardBoxAmount = s.rewardBoxUse
         switch gateway.id {
         case COORDINATED_GATEWAY_ID:
             viewModel.placeCoordinatedOrder(
@@ -144,6 +145,19 @@ struct CheckoutScreen: View {
                     isAuto: state.autoDiscount != nil && state.hasAppliedDiscount
                 )
 
+                // §25: «صندوق پاداش» (فقط وقتی موجودی دارد؛ مثل سایت در روش‌های اقساطی پنهان است)
+                if let rules = state.rewardBox, state.rewardBoxGatewayAllowed {
+                    SiteSectionTitle("صندوق پاداش").padding(.top, 20).padding(.bottom, 10)
+                    RewardBoxCard(
+                        rules: rules,
+                        limit: state.rewardBoxLimit,
+                        useBox: state.useRewardBox,
+                        used: state.rewardBoxUse,
+                        onToggle: { viewModel.toggleRewardBox($0) },
+                        onAmount: { viewModel.setRewardBoxAmount($0) }
+                    )
+                }
+
                 // فاز ۱۶: دقیقاً مثل خودِ سایت، همیشه نمایش داده می‌شه (فقط وقتی موجودی صفره، سوییچش غیرفعاله)
                 SiteSectionTitle("کیف پول").padding(.top, 20).padding(.bottom, 10)
                 WalletDeductionCard(
@@ -200,7 +214,8 @@ struct CheckoutScreen: View {
                         sendPrice: financial.sendPrice ?? 0,
                         totalFinalPrice: financial.totalFinalPrice ?? 0,
                         walletDeduction: state.walletDeductionAmount,
-                        payableAfterWallet: state.payableAfterWallet
+                        payableAfterWallet: state.payableAfterWallet,
+                        rewardBoxUsed: state.rewardBoxUse
                     )
                 }
             }
@@ -368,6 +383,7 @@ private struct FinancialSummaryCard: View {
     let totalFinalPrice: Int64
     let walletDeduction: Int64
     let payableAfterWallet: Int64
+    var rewardBoxUsed: Int64 = 0
     @Environment(\.shkColors) private var colors
 
     var body: some View {
@@ -395,10 +411,16 @@ private struct FinancialSummaryCard: View {
             SiteDashedDivider()
             SiteKeyValueRow(label: "هزینه‌ی ارسال", value: "\(formatTomanFa(sendPrice)) تومان", icon: RemixIcons.TruckLine)
             SiteDashedDivider()
-            AmountRow(label: "مبلغ نهایی", amount: totalFinalPrice, emphasized: walletDeduction <= 0)
-            if walletDeduction > 0 {
+            AmountRow(label: "مبلغ نهایی", amount: totalFinalPrice, emphasized: walletDeduction <= 0 && rewardBoxUsed <= 0)
+            if rewardBoxUsed > 0 {
+                AmountRow(label: "پرداخت از صندوق پاداش", amount: rewardBoxUsed, icon: RemixIcons.CopperCoinLine, valueColor: RewardGold)
+                    .transition(.opacity)
+            }
+            if walletDeduction > 0 || rewardBoxUsed > 0 {
                 VStack(spacing: 0) {
-                    AmountRow(label: "کسر از کیف پول", amount: abs(walletDeduction), icon: RemixIcons.Wallet3Line, valueColor: primary)
+                    if walletDeduction > 0 {
+                        AmountRow(label: "کسر از کیف پول", amount: abs(walletDeduction), icon: RemixIcons.Wallet3Line, valueColor: primary)
+                    }
                     SiteDashedDivider()
                     AmountRow(label: "قابل‌پرداخت از درگاه", amount: payableAfterWallet, valueColor: primary, emphasized: true)
                 }
@@ -407,6 +429,7 @@ private struct FinancialSummaryCard: View {
         }
         .animation(.easeInOut(duration: 0.25), value: couponDiscount > 0)
         .animation(.easeInOut(duration: 0.25), value: walletDeduction > 0)
+        .animation(.easeInOut(duration: 0.25), value: rewardBoxUsed > 0)
     }
 }
 
@@ -712,6 +735,119 @@ private struct WalletDeductionCard: View {
         .opacity(disabled ? 0.5 : 1)
         .animation(.easeInOut(duration: 0.25), value: active)
         .animation(.easeInOut(duration: 0.25), value: disabled)
+    }
+}
+
+/**
+ * §25 «صندوق پاداش»: مثل کارت صندوق صفحه‌ی پرداخت سایت - سوییچ، مبلغ دلخواه با دکمه‌ی «همه» و متن محدودیت.
+ * جدا از کیف پول؛ قبل از کیف پول و درگاه کم می‌شود.
+ */
+private struct RewardBoxCard: View {
+    let rules: RewardBoxRulesDto
+    let limit: RewardBoxLimit
+    let useBox: Bool
+    let used: Int64
+    let onToggle: (Bool) -> Void
+    let onAmount: (Int64?) -> Void
+    @Environment(\.shkColors) private var colors
+    @Environment(\.shkIsDark) private var isDark
+    // متن فیلد مبلغ؛ با تغییر سقف (مثلاً اعمال کد تخفیف) به سقف جدید برمی‌گردد
+    @State private var text = ""
+    @State private var textForMax: Int64 = -1
+
+    var body: some View {
+        let canUse = limit.max > 0
+        let active = useBox && canUse
+        // ضربه روی کارت فقط روشن می‌کند (در حالت روشن، ضربه روی فیلد مبلغ نباید سوییچ را خاموش کند؛ خاموش با خود سوییچ)
+        SiteCard(onClick: canUse && !active ? { onToggle(true) } : nil, borderColor: active ? RewardCoin.opacity(0.55) : .clear) {
+            HStack(spacing: 0) {
+                SiteIconBadge(icon: RemixIcons.CopperCoinFill, tint: RewardCoin)
+                Spacer().frame(width: 12)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("پرداخت از صندوق پاداش").shkFont(13, .bold).foregroundColor(colors.onSurface)
+                    Text("موجودی: \(formatTomanFa(rules.available)) تومان")
+                        .shkFont(11, lineHeight: 18)
+                        .foregroundColor(colors.onSurfaceVariant)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if canUse {
+                    MaterialSwitch(checked: active, onCheckedChange: onToggle, checkedTrackColor: RewardCoin)
+                }
+            }
+
+            if active {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("مبلغ استفاده (حداکثر \(formatTomanFa(limit.max)) تومان)")
+                        .shkFont(11)
+                        .foregroundColor(colors.onSurfaceVariant)
+                        .padding(.bottom, 6)
+                    HStack(spacing: 8) {
+                        SiteTextField(
+                            value: Binding(
+                                get: { text },
+                                set: { v in
+                                    let digits = String(v.filter { $0.isASCII && $0.isNumber }.prefix(12))
+                                    text = digits
+                                    onAmount(Int64(digits) ?? 0)
+                                }
+                            ),
+                            keyboard: .number
+                        )
+                        Text("همه")
+                            .shkFont(12, .bold)
+                            .foregroundColor(rewardGoldText(isDark))
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(rewardGoldSoft(isDark)))
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                text = String(limit.max)
+                                onAmount(nil)
+                            }
+                    }
+                    HStack(spacing: 0) {
+                        RemixIcon(RemixIcons.CheckboxCircleLine, tint: RewardGold, size: 16)
+                        Spacer().frame(width: 6)
+                        Text("پرداخت از صندوق پاداش").shkFont(12).foregroundColor(colors.onSurface).frame(maxWidth: .infinity, alignment: .leading)
+                        AnimatedAmountText(amount: used, fontSize: 13, weight: .bold, color: RewardGold)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(RewardCoin.opacity(0.10)))
+                    .padding(.top, 10)
+                }
+                .padding(.top, 12)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            // متن محدودیت (عین سایت): وقتی قابل استفاده نیست یا سقف کمتر از موجودی است
+            if let limitText = limitText, !canUse || limit.max < rules.available {
+                HStack(alignment: .top, spacing: 0) {
+                    RemixIcon(RemixIcons.InformationLine, tint: colors.onSurfaceVariant, size: 14)
+                    Spacer().frame(width: 5)
+                    Text(limitText).shkFont(11, lineHeight: 18).foregroundColor(colors.onSurfaceVariant)
+                }
+                .padding(.top, 10)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: active)
+        .onAppear { syncText() }
+        .onChange(of: limit.max) { _ in syncText() }
+    }
+
+    private func syncText() {
+        if textForMax != limit.max {
+            textForMax = limit.max
+            text = String(limit.max)
+        }
+    }
+
+    private var limitText: String? {
+        switch limit.reason {
+        case "min_cart": return "صندوق پاداش برای خرید بالای \(formatTomanFa(rules.minCart)) تومان قابل استفاده است."
+        case "coupon": return "صندوق پاداش همراه کد تخفیف قابل استفاده نیست."
+        case "percent": return "حداکثر \(rules.percent.toPersianDigits()) درصد مبلغ سفارش از صندوق پاداش پرداخت می‌شود."
+        case "max_amount": return "حداکثر \(formatTomanFa(rules.maxAmount)) تومان از صندوق پاداش در هر سفارش قابل استفاده است."
+        default: return nil
+        }
     }
 }
 
