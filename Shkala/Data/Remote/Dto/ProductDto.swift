@@ -597,9 +597,12 @@ struct ProductCommentsResponse: ShkDTO {
     let ratingBreakdown: [RatingBreakdownDto]?
     // آیا کاربر فعلی این محصول را خریده (برای نمایش امکان افزودن تصویر به دیدگاه)
     let viewerIsBuyer: Bool?
+    // §25 محدودیت تصاویر دیدگاه خریدار (تنظیم مدیر؛ نبود = jpg/png و ۲ مگ مثل قبل)
+    let imageRules: ReviewImageRulesDto?
     enum CodingKeys: String, CodingKey {
         case status, comments
         case commentsInfo = "comments_info", ratingBreakdown = "rating_breakdown", viewerIsBuyer = "viewer_is_buyer"
+        case imageRules = "image_rules"
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -608,6 +611,26 @@ struct ProductCommentsResponse: ShkDTO {
         comments = try? c.decodeIfPresent(CommentsPageDto.self, forKey: .comments)
         ratingBreakdown = c.lossyList(RatingBreakdownDto.self, .ratingBreakdown)
         viewerIsBuyer = c.lenientBool(.viewerIsBuyer)
+        imageRules = try? c.decodeIfPresent(ReviewImageRulesDto.self, forKey: .imageRules)
+    }
+}
+
+/// محدودیت تصاویر دیدگاه: max_count ۰ = بدون سقف، formats از jpg/png/webp، max_kb حجم هر تصویر
+struct ReviewImageRulesDto: Decodable, Equatable {
+    let maxCount: Int
+    let formats: [String]?
+    let maxKb: Int
+    let sizeLabel: String?
+    enum CodingKeys: String, CodingKey {
+        case formats
+        case maxCount = "max_count", maxKb = "max_kb", sizeLabel = "size_label"
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        maxCount = c.lenientInt(.maxCount) ?? 0
+        formats = try? c.decodeIfPresent([String].self, forKey: .formats)
+        maxKb = c.lenientInt(.maxKb) ?? 2048
+        sizeLabel = c.lenientString(.sizeLabel)
     }
 }
 

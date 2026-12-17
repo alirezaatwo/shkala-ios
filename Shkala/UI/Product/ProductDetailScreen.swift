@@ -146,6 +146,7 @@ private struct ProductDetailContent: View {
     @State private var commentsSort = DefaultCommentSort
     @State private var ratingBreakdown: [RatingBreakdownDto]? = nil
     @State private var viewerIsBuyer = false
+    @State private var reviewImageRules: ReviewImageRulesDto? = nil
     @State private var commentsLoading = false
     @State private var questionsSort = DefaultQuestionSort
     @State private var questionsLoading = false
@@ -498,7 +499,8 @@ private struct ProductDetailContent: View {
                 // ضمیمه‌ی تصاویر خریدار به دیدگاه - فقط برای خریداران این محصول (مثل سایت)
                 canAttachImages: viewerIsBuyer,
                 onSubmit: submitReview,
-                reward: reviewReward
+                reward: reviewReward,
+                imageRules: reviewImageRules
             )
             .shkSheetEnvironment()
         }
@@ -1015,6 +1017,7 @@ private struct ProductDetailContent: View {
                 commentsInfo = body.commentsInfo
                 ratingBreakdown = body.ratingBreakdown
                 viewerIsBuyer = body.viewerIsBuyer == true
+                if let rules = body.imageRules { reviewImageRules = rules }
                 let data = body.comments?.data ?? []
                 comments = page == 1 ? data : comments + data
                 commentsPage = body.comments?.currentPage ?? page

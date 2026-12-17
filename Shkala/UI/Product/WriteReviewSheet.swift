@@ -1,12 +1,12 @@
 import SwiftUI
 import PhotosUI
 
-/// معادل validateImageUpload + validateReviewImage اندروید: فقط png/jpg، حداکثر ۵ مگ (عمومی) و ۲ مگ (دیدگاه)
-func validateReviewImage(_ data: Data) -> String? {
-    let sizeMb = Double(data.count) / (1024 * 1024)
-    if sizeMb > 5.0 { return "حجم عکس نباید بیشتر از ۵ مگابایت باشد." }
-    if !isPngData(data) && !isJpegData(data) { return "فقط فرمت JPG یا PNG مجاز است." }
-    if sizeMb > 2.0 { return ReviewImageErrorMessage }
+/// معادل validateReviewImage اندروید: فرمت و حجم طبق محدودیت‌های تنظیم‌شده‌ی مدیر (همان قانون سرور)
+func validateReviewImage(_ data: Data, rules: ReviewImageRulesDto? = nil) -> String? {
+    let formats = reviewImageFormats(rules)
+    let format = isPngData(data) ? "png" : isJpegData(data) ? "jpg" : isWebpData(data) ? "webp" : ""
+    if !formats.contains(format) { return reviewImageInvalidMessage(rules) }
+    if Double(data.count) / 1024 > Double(reviewImageMaxKb(rules)) { return reviewImageInvalidMessage(rules) }
     return nil
 }
 
@@ -24,6 +24,8 @@ struct WriteReviewSheet: View {
     let onSubmit: (String, Int, Bool?, [String], [String], [Data]) -> Void
     // §25 پاداش دیدگاه: مبالغ هر بخش برای این کاربر (nil یا غیرواجد = فرم مثل قبل، بدون پاداش)
     var reward: ProductReviewRewardDto? = nil
+    // §25 محدودیت تصاویر خریدار (تعداد/فرمت/حجم تنظیم مدیر؛ nil = jpg/png، ۲ مگ، بدون سقف)
+    var imageRules: ReviewImageRulesDto? = nil
 
     @State private var content = ""
     @State private var rating = 5
@@ -98,7 +100,7 @@ struct WriteReviewSheet: View {
                         SiteTextField(value: $weaknessText, label: "نقاط ضعف (اختیاری - هرکدام در یک خط)", leadingIcon: RemixIcons.SubtractLine, singleLine: false)
                     }
 
-                    // ---- تصاویر کالای خریداری شده (فقط خریدار؛ png/jpg زیر ۲ مگ مثل سایت) ----
+                    // ---- تصاویر کالای خریداری شده (فقط خریدار؛ فرمت/حجم/تعداد طبق تنظیم مدیر مثل سایت) ----
                     if canAttachImages { imagesCard }
 
                     // ---- پیشنهاد خرید (هر گزینه با کلیک دوباره برداشته می‌شه) ----
@@ -138,12 +140,17 @@ struct WriteReviewSheet: View {
         .onChange(of: pickerItems) { items in
             guard !items.isEmpty else { return }
             Task {
+                let maxCount = imageRules?.maxCount ?? 0
                 for item in items {
+                    if maxCount > 0 && selectedImages.count >= maxCount {
+                        ShkToast.shared.show(reviewImageCountMessage(maxCount))
+                        break
+                    }
                     guard var data = try? await item.loadTransferable(type: Data.self) else { continue }
-                    if !isPngData(data) && !isJpegData(data), let image = UIImage(data: data), let jpg = image.jpegData(compressionQuality: 0.9) {
+                    if !isPngData(data) && !isJpegData(data) && !isWebpData(data), let image = UIImage(data: data), let jpg = image.jpegData(compressionQuality: 0.9) {
                         data = jpg
                     }
-                    if let error = validateReviewImage(data) {
+                    if let error = validateReviewImage(data, rules: imageRules) {
                         ShkToast.shared.show(error)
                     } else if !selectedImages.contains(data) {
                         selectedImages.append(data)
@@ -169,7 +176,7 @@ struct WriteReviewSheet: View {
                     )
                 }
             }
-            Text("فرمت png یا jpg، حداکثر ۲ مگابایت برای هر تصویر")
+            Text(reviewImageHint(imageRules))
                 .shkFont(11).foregroundColor(colors.onSurfaceVariant)
                 .padding(.top, 4).padding(.bottom, 10)
             ScrollView(.horizontal, showsIndicators: false) {

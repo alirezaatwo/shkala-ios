@@ -62,8 +62,41 @@ let ProductQuestionSortOptions = [
 let DefaultCommentSort = "clatest"
 let DefaultQuestionSort = "qlatest"
 
-/** پیام خطای سایت برای تصویر دیدگاه (messages.error_buyer_image) */
-let ReviewImageErrorMessage = "تصویر انتخابی باید فرمت png یا jpg بوده و زیر ۲ مگ باشد"
+/** فرمت‌های مجاز تصویر دیدگاه (§25 image_rules؛ نبود = jpg/png مثل قبل) */
+func reviewImageFormats(_ rules: ReviewImageRulesDto?) -> [String] {
+    let f = (rules?.formats ?? []).filter { ["jpg", "png", "webp"].contains($0) }
+    return f.isEmpty ? ["jpg", "png"] : f
+}
+
+/** حداکثر حجم هر تصویر به کیلوبایت (پیش‌فرض ۲۰۴۸) */
+func reviewImageMaxKb(_ rules: ReviewImageRulesDto?) -> Int {
+    guard let kb = rules?.maxKb, kb >= 100 else { return 2048 }
+    return kb
+}
+
+/** برچسب حجم مثل سایت: «۲ مگابایت» یا «۵۰۰ کیلوبایت» */
+func reviewImageSizeLabel(_ rules: ReviewImageRulesDto?) -> String {
+    if let label = rules?.sizeLabel, !label.trimmingCharacters(in: .whitespaces).isEmpty { return label.toPersianDigits() }
+    let kb = reviewImageMaxKb(rules)
+    return (kb % 1024 == 0 ? "\(kb / 1024) مگابایت" : "\(kb) کیلوبایت").toPersianDigits()
+}
+
+/** متن محدودیت زیر عنوان فیلد تصویر (messages.review_reward.img_rules / img_rules_count سایت) */
+func reviewImageHint(_ rules: ReviewImageRulesDto?) -> String {
+    let base = "فرمت: \(reviewImageFormats(rules).joined(separator: "، ")) — حداکثر حجم هر تصویر: \(reviewImageSizeLabel(rules))"
+    let count = rules?.maxCount ?? 0
+    return count > 0 ? "\(base) — حداکثر \(String(count).toPersianDigits()) تصویر" : base
+}
+
+/** پیام خطای تصویر نامعتبر (messages.review_reward.img_invalid سایت) */
+func reviewImageInvalidMessage(_ rules: ReviewImageRulesDto?) -> String {
+    "تصویر باید با فرمت \(reviewImageFormats(rules).joined(separator: "، ")) و حداکثر \(reviewImageSizeLabel(rules)) باشد."
+}
+
+/** پیام سقف تعداد (messages.review_reward.img_count سایت) */
+func reviewImageCountMessage(_ count: Int) -> String {
+    "حداکثر \(String(count).toPersianDigits()) تصویر می‌توانید ارسال کنید."
+}
 
 /** ردیف چیپ‌های قرصی مرتب‌سازی (افقی و قابل اسکرول) */
 struct ReviewSortChipsRow: View {

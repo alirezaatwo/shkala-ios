@@ -118,8 +118,8 @@ struct ProductReviewsRepository {
         parts += weakness.map { .text("weakness[]", $0) }
         // پسوند فایل از نوع واقعی تصویر گرفته می‌شه چون سرور پسوند را از نام فایل ذخیره می‌کند
         for (i, data) in (images ?? []).enumerated() {
-            let png = isPngData(data)
-            parts.append(MultipartPart(name: "images[]", data: data, fileName: "review_image_\(Int(Date().timeIntervalSince1970 * 1000))_\(i).\(png ? "png" : "jpg")", mimeType: png ? "image/png" : "image/jpeg"))
+            let ext = isPngData(data) ? "png" : isWebpData(data) ? "webp" : "jpg"
+            parts.append(MultipartPart(name: "images[]", data: data, fileName: "review_image_\(Int(Date().timeIntervalSince1970 * 1000))_\(i).\(ext)", mimeType: ext == "jpg" ? "image/jpeg" : "image/\(ext)"))
         }
         do {
             let response = try await ApiService.submitProductComment(slug, parts: parts)
@@ -222,6 +222,12 @@ struct ProductCompareRepository {
 /// امضای فایل PNG (برای تعیین نوع واقعی تصویر)
 func isPngData(_ data: Data) -> Bool {
     data.count > 8 && data.prefix(8) == Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+}
+
+/// امضای فایل WebP (RIFF....WEBP)
+func isWebpData(_ data: Data) -> Bool {
+    let b = [UInt8](data.prefix(12))
+    return b.count == 12 && b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 && b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50
 }
 
 /// امضای فایل JPEG
