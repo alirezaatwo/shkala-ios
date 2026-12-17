@@ -599,8 +599,10 @@ struct ProductCommentsResponse: ShkDTO {
     let viewerIsBuyer: Bool?
     // §25 محدودیت تصاویر دیدگاه خریدار (تنظیم مدیر؛ نبود = jpg/png و ۲ مگ مثل قبل)
     let imageRules: ReviewImageRulesDto?
+    // §26 خلاصه‌ی دیدگاه‌ها به قلم دستیار هوشمند «تانا» (nil = ندارد)
+    let summary: CommentSummaryDto?
     enum CodingKeys: String, CodingKey {
-        case status, comments
+        case status, comments, summary
         case commentsInfo = "comments_info", ratingBreakdown = "rating_breakdown", viewerIsBuyer = "viewer_is_buyer"
         case imageRules = "image_rules"
     }
@@ -612,6 +614,37 @@ struct ProductCommentsResponse: ShkDTO {
         ratingBreakdown = c.lossyList(RatingBreakdownDto.self, .ratingBreakdown)
         viewerIsBuyer = c.lenientBool(.viewerIsBuyer)
         imageRules = try? c.decodeIfPresent(ReviewImageRulesDto.self, forKey: .imageRules)
+        summary = try? c.decodeIfPresent(CommentSummaryDto.self, forKey: .summary)
+    }
+}
+
+/// §26 خلاصه‌ی دیدگاه‌ها: متن، نقاط قوت/ضعف، تعداد دیدگاه مبنا و نام دستیار
+struct CommentSummaryDto: Decodable, Equatable {
+    let summary: String?
+    let pros: [String]
+    let cons: [String]
+    let count: Int
+    let by: String?
+    enum CodingKeys: String, CodingKey { case summary, pros, cons, count, by }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = c.lenientString(.summary)
+        pros = (try? c.decodeIfPresent([String].self, forKey: .pros)) ?? []
+        cons = (try? c.decodeIfPresent([String].self, forKey: .cons)) ?? []
+        count = c.lenientInt(.count) ?? 0
+        by = c.lenientString(.by)
+    }
+}
+
+/// §26 یک پرسش متداول (q = پرسش، a = پاسخ)
+struct ProductFaqDto: Decodable, Equatable {
+    let q: String?
+    let a: String?
+    enum CodingKeys: String, CodingKey { case q, a }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        q = c.lenientString(.q)
+        a = c.lenientString(.a)
     }
 }
 
@@ -666,7 +699,9 @@ struct CommentImageDto: Decodable, Equatable {
 struct CommentAnswerDto: ShkDTO, Equatable {
     let userName: String?
     let content: String?
-    enum CodingKeys: String, CodingKey { case user, content }
+    // §26 پاسخ نوشته‌شده توسط «تانا» (user.name = نام دستیار، user.role = null)
+    let tana: Bool
+    enum CodingKeys: String, CodingKey { case user, content, tana }
     enum UserKeys: String, CodingKey { case name }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -676,6 +711,7 @@ struct CommentAnswerDto: ShkDTO, Equatable {
             userName = nil
         }
         content = c.lenientString(.content)
+        tana = c.lenientBool(.tana) ?? false
     }
 }
 
@@ -765,12 +801,17 @@ struct ProductQuestionsResponse: ShkDTO {
     let status: String?
     let questionsInfo: QuestionsInfoDto?
     let questions: QuestionsPageDto?
-    enum CodingKeys: String, CodingKey { case status, questionsInfo = "questions_info", questions }
+    // §26 پرسش‌های متداول تأییدشده‌ی محصول + نام دستیار برای نشان «پاسخ تانا»
+    let faq: [ProductFaqDto]
+    let tanaName: String?
+    enum CodingKeys: String, CodingKey { case status, questionsInfo = "questions_info", questions, faq, tanaName = "tana_name" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         status = c.lenientString(.status)
         questionsInfo = try? c.decodeIfPresent(QuestionsInfoDto.self, forKey: .questionsInfo)
         questions = try? c.decodeIfPresent(QuestionsPageDto.self, forKey: .questions)
+        faq = c.lossyList(ProductFaqDto.self, .faq) ?? []
+        tanaName = c.lenientString(.tanaName)
     }
 }
 
@@ -810,7 +851,9 @@ struct QuestionAnswerDto: Decodable, Equatable, Identifiable {
     let userName: String?
     let userType: String?
     let userIsSeller: Bool
-    enum CodingKeys: String, CodingKey { case id, answer, isBuyer = "is_buyer", voteUp = "vote_up", voteDown = "vote_down", status, user }
+    // §26 پاسخ نوشته‌شده توسط «تانا»
+    let tana: Bool
+    enum CodingKeys: String, CodingKey { case id, answer, isBuyer = "is_buyer", voteUp = "vote_up", voteDown = "vote_down", status, user, tana }
     enum UserKeys: String, CodingKey { case name = "get_name", type, seller }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -820,6 +863,7 @@ struct QuestionAnswerDto: Decodable, Equatable, Identifiable {
         voteUp = c.lenientInt(.voteUp) ?? 0
         voteDown = c.lenientInt(.voteDown) ?? 0
         status = c.lenientString(.status)
+        tana = c.lenientBool(.tana) ?? false
         if let u = try? c.nestedContainer(keyedBy: UserKeys.self, forKey: .user) {
             userName = u.lenientString(.name)
             userType = u.lenientString(.type)
