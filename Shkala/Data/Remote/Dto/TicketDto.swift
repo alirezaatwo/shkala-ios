@@ -69,8 +69,10 @@ struct TicketAnswerDto: ShkDTO, Identifiable {
     let file: TicketFileDto?
     let jalaliCreatedAt: [JSONValue]?
     let user: TicketAnswerUserDto?
+    /// §27 پاسخ خودکار دستیار هوشمند «تانا» (user.name = نام تانا)
+    let tana: Bool
     enum CodingKeys: String, CodingKey {
-        case id, userId = "user_id", type, content, file = "get_file", jalaliCreatedAt = "jalali_created_at", user
+        case id, userId = "user_id", type, content, file = "get_file", jalaliCreatedAt = "jalali_created_at", user, tana
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -81,6 +83,7 @@ struct TicketAnswerDto: ShkDTO, Identifiable {
         file = try? c.decodeIfPresent(TicketFileDto.self, forKey: .file)
         jalaliCreatedAt = try? c.decodeIfPresent([JSONValue].self, forKey: .jalaliCreatedAt)
         user = try? c.decodeIfPresent(TicketAnswerUserDto.self, forKey: .user)
+        tana = c.lenientBool(.tana) ?? false
     }
 }
 

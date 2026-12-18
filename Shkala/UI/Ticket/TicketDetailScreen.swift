@@ -292,12 +292,26 @@ private struct AnswerBubble: View {
             VStack(alignment: isMine ? .trailing : .leading, spacing: 0) {
                 if !isMine {
                     HStack(spacing: 6) {
-                        SiteIconBadge(icon: RemixIcons.CustomerService2Line, size: 22, iconSize: 13, radius: 11)
-                        Text(answer.user?.name ?? "پشتیبانی")
+                        // §27 پیام دستیار هوشمند «تانا»: آیکون و رنگ تانا + نشان «دستیار هوشمند»
+                        if answer.tana {
+                            SiteIconBadge(icon: RemixIcons.Sparkling2Line, size: 22, iconSize: 13, tint: TanaColor, radius: 11)
+                        } else {
+                            SiteIconBadge(icon: RemixIcons.CustomerService2Line, size: 22, iconSize: 13, radius: 11)
+                        }
+                        Text(answer.user?.name ?? (answer.tana ? "تانا" : "پشتیبانی"))
                             .shkFont(11, .bold)
-                            .foregroundColor(primary)
+                            .foregroundColor(answer.tana ? TanaColor : primary)
                             .lineLimit(1)
                             .truncationMode(.tail)
+                        if answer.tana {
+                            Text("دستیار هوشمند")
+                                .shkFont(10, .bold)
+                                .foregroundColor(TanaColor)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(TanaColor.opacity(0.12)))
+                        }
                     }
                     .padding(.bottom, 4)
                 }
