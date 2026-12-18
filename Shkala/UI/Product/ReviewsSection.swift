@@ -167,6 +167,8 @@ struct ReviewsSection: View {
     var isLoading: Bool = false
     /// کلیک روی تصویر دیدگاه (لایت‌باکس)
     var onImageClick: ([String], Int) -> Void = { _, _ in }
+    /// §26 خلاصه‌ی نظر خریداران به قلم تانا
+    var tanaSummary: CommentSummaryDto? = nil
 
     @Environment(\.shkColors) private var colors
 
@@ -223,6 +225,11 @@ struct ReviewsSection: View {
                     Spacer().frame(height: 14)
                 }
                 SiteSecondaryButton(text: "ثبت دیدگاه", onClick: onWriteReviewClick, icon: RemixIcons.ChatQuoteLine, height: 44, fontSize: 13, fillWidth: true)
+            }
+
+            // ---- §26 خلاصه‌ی تانا ----
+            if let tanaSummary {
+                TanaSummaryCard(summary: tanaSummary)
             }
 
             // ---- چیپ‌های مرتب‌سازی ----
@@ -363,12 +370,17 @@ private struct CommentItem: View {
             }
             if let answerContent = comment.answer?.content, !answerContent.isBlankShk {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 0) {
-                        RemixIcon(RemixIcons.Store2Line, tint: colors.primary, size: 15)
-                        Spacer().frame(width: 6)
-                        Text("پاسخ فروشگاه").shkFont(12, .bold).foregroundColor(colors.primary)
-                        if let answerName = comment.answer?.userName, !answerName.isBlankShk {
-                            Text(" - \(answerName)").shkFont(11).foregroundColor(colors.onSurfaceVariant).lineLimit(1)
+                    if comment.answer?.tana == true {
+                        // §26 پاسخ تانا: نشان «پاسخ تانا» به جای «پاسخ فروشگاه» (بدون نام جدا)
+                        TanaAnswerLabel(name: comment.answer?.userName)
+                    } else {
+                        HStack(spacing: 0) {
+                            RemixIcon(RemixIcons.Store2Line, tint: colors.primary, size: 15)
+                            Spacer().frame(width: 6)
+                            Text("پاسخ فروشگاه").shkFont(12, .bold).foregroundColor(colors.primary)
+                            if let answerName = comment.answer?.userName, !answerName.isBlankShk {
+                                Text(" - \(answerName)").shkFont(11).foregroundColor(colors.onSurfaceVariant).lineLimit(1)
+                            }
                         }
                     }
                     Text(answerContent).shkFont(12, lineHeight: 21).foregroundColor(colors.onSurface).padding(.top, 4)
@@ -449,6 +461,9 @@ struct QnaSection: View {
     var sortKey: String = DefaultQuestionSort
     var onSortChange: ((String) -> Void)? = nil
     var isLoading: Bool = false
+    /// §26 پرسش‌های متداول تأییدشده + نام نمایشی تانا
+    var faq: [ProductFaqDto] = []
+    var tanaName: String? = nil
 
     @State private var newQuestion = ""
     @Environment(\.shkColors) private var colors
@@ -482,6 +497,10 @@ struct QnaSection: View {
                 )
             }
 
+            if !faq.isEmpty {
+                TanaFaqCard(faq: faq)
+            }
+
             if let onSortChange, !questions.isEmpty || sortKey != DefaultQuestionSort {
                 ReviewSortChipsRow(title: "مرتب‌سازی:", options: ProductQuestionSortOptions, selectedKey: sortKey, onSelect: onSortChange)
             }
@@ -500,7 +519,7 @@ struct QnaSection: View {
                     }
                 }
             } else {
-                ForEach(questions) { question in QuestionItem(question: question) }
+                ForEach(questions) { question in QuestionItem(question: question, tanaName: tanaName) }
                 if hasMore {
                     SiteSecondaryButton(text: "مشاهده‌ی سؤالات بیشتر", onClick: onLoadMore, icon: RemixIcons.ArrowDownSLine,
                                         color: colors.onSurfaceVariant, height: 44, fontSize: 13, fillWidth: true)
@@ -514,6 +533,7 @@ struct QnaSection: View {
 
 private struct QuestionItem: View {
     let question: ProductQuestionDto
+    var tanaName: String? = nil
     @Environment(\.shkColors) private var colors
 
     var body: some View {
@@ -539,13 +559,18 @@ private struct QuestionItem: View {
                 VStack(spacing: 8) {
                     ForEach(publishedAnswers) { answer in
                         VStack(alignment: .leading, spacing: 0) {
-                            HStack(spacing: 0) {
-                                RemixIcon(RemixIcons.ChatQuoteLine, tint: colors.primary, size: 15)
-                                Spacer().frame(width: 6)
-                                Text(answer.userName ?? "پاسخ").shkFont(12, .bold).foregroundColor(colors.primary)
-                                if answer.userIsSeller {
+                            if answer.tana {
+                                // §26 پاسخ تانا
+                                TanaAnswerLabel(name: tanaName)
+                            } else {
+                                HStack(spacing: 0) {
+                                    RemixIcon(RemixIcons.ChatQuoteLine, tint: colors.primary, size: 15)
                                     Spacer().frame(width: 6)
-                                    SiteStatusChip(text: "فروشنده", color: SiteStatusColors.Info, icon: RemixIcons.Store2Line)
+                                    Text(answer.userName ?? "پاسخ").shkFont(12, .bold).foregroundColor(colors.primary)
+                                    if answer.userIsSeller {
+                                        Spacer().frame(width: 6)
+                                        SiteStatusChip(text: "فروشنده", color: SiteStatusColors.Info, icon: RemixIcons.Store2Line)
+                                    }
                                 }
                             }
                             Text(answer.answer ?? "").shkFont(12, lineHeight: 21).foregroundColor(colors.onSurface).padding(.top, 4)

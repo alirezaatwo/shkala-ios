@@ -145,6 +145,10 @@ private struct ProductDetailContent: View {
     @State private var isSubmittingQuestion = false
     @State private var commentsSort = DefaultCommentSort
     @State private var ratingBreakdown: [RatingBreakdownDto]? = nil
+    // §26 تانا: خلاصه‌ی نظرها + پرسش‌های متداول + نام نمایشی
+    @State private var tanaSummary: CommentSummaryDto? = nil
+    @State private var productFaq: [ProductFaqDto] = []
+    @State private var tanaName: String? = nil
     @State private var viewerIsBuyer = false
     @State private var reviewImageRules: ReviewImageRulesDto? = nil
     @State private var commentsLoading = false
@@ -414,7 +418,8 @@ private struct ProductDetailContent: View {
                             sortKey: commentsSort,
                             onSortChange: { commentsSort = $0; loadComments(1) },
                             isLoading: commentsLoading,
-                            onImageClick: { urls, index in lightbox = LightboxRequest(urls: urls, index: index, buyerUrls: [], tabs: false) }
+                            onImageClick: { urls, index in lightbox = LightboxRequest(urls: urls, index: index, buyerUrls: [], tabs: false) },
+                            tanaSummary: tanaSummary
                         )
                         .padding(.top, 10)
                         .id("reviews")
@@ -429,7 +434,9 @@ private struct ProductDetailContent: View {
                             onSubmitQuestion: submitQuestion,
                             sortKey: questionsSort,
                             onSortChange: { questionsSort = $0; loadQuestions(1) },
-                            isLoading: questionsLoading
+                            isLoading: questionsLoading,
+                            faq: productFaq,
+                            tanaName: tanaName
                         )
                         .padding(.top, 10)
                         .id("qna")
@@ -1018,6 +1025,7 @@ private struct ProductDetailContent: View {
                 ratingBreakdown = body.ratingBreakdown
                 viewerIsBuyer = body.viewerIsBuyer == true
                 if let rules = body.imageRules { reviewImageRules = rules }
+                if page == 1 { tanaSummary = body.summary }
                 let data = body.comments?.data ?? []
                 comments = page == 1 ? data : comments + data
                 commentsPage = body.comments?.currentPage ?? page
@@ -1035,6 +1043,7 @@ private struct ProductDetailContent: View {
             questionsLoading = false
             if case .success(let body) = result {
                 questionsInfo = body.questionsInfo
+                if page == 1 { productFaq = body.faq; tanaName = body.tanaName }
                 let data = body.questions?.data ?? []
                 questions = page == 1 ? data : questions + data
                 questionsPage = body.questions?.currentPage ?? page
