@@ -10,6 +10,8 @@ struct OrderDetailScreen: View {
     let orderId: Int
     let onBack: () -> Void
     let onProductClick: (String) -> Void
+    // §29: فرم بومی دیدگاه سفارش (productId = فقط همان کالا، nil = همه‌ی کالاها)
+    let onOpenReview: (_ order: String, _ productId: Int?) -> Void
 
     @Environment(\.shkColors) private var colors
     private let repository = AccountRepository()
@@ -31,7 +33,7 @@ struct OrderDetailScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let order, errorMessage == nil {
                 // کشیدن صفحه به پایین برای بروزرسانی جزئیات سفارش
-                OrderDetailContent(order: order, orderId: orderId, onProductClick: onProductClick)
+                OrderDetailContent(order: order, orderId: orderId, onProductClick: onProductClick, onOpenReview: onOpenReview)
                     .refreshable { await pullRefresh() }
             } else {
                 // حالت خطا دکمه‌ی تلاش مجدد نداره، پس با کشیدن صفحه دوباره بارگذاری می‌شه
@@ -44,6 +46,8 @@ struct OrderDetailScreen: View {
             }
         }
         .background(colors.background)
+        // صفحه‌ی زیرین در iOS زنده می‌ماند: بعد از ثبت دیدگاه، نوار و برچسب‌ها تازه می‌شوند
+        .onReceive(NotificationCenter.default.publisher(for: .shkOrderReviewSent)) { _ in Task { await refresh() } }
         .task(id: orderId) {
             switch await repository.getMyOrderDetail(orderId) {
             case .success(let data):
@@ -91,6 +95,7 @@ private struct OrderDetailContent: View {
     let order: OrderDetailDto
     let orderId: Int
     let onProductClick: (String) -> Void
+    let onOpenReview: (_ order: String, _ productId: Int?) -> Void
 
     @Environment(\.shkColors) private var colors
     private let repository = AccountRepository()
@@ -115,6 +120,8 @@ private struct OrderDetailContent: View {
         let joined = reasons.joined(separator: "\n")
         return joined.isBlankShk ? nil : joined
     }
+
+    private var reviewOrder: String? { order.review?.order.flatMap { $0.isBlankShk ? nil : $0 } }
 
     var body: some View {
         ScrollView {
@@ -194,12 +201,15 @@ private struct OrderDetailContent: View {
 
                 RecipientInfoCard(order: order)
 
-                // ---- «پاداش دیدگاه»: کالاهای منتظر دیدگاه + صفحه‌ی خصوصی دیدگاه همین سفارش (مثل سایت) ----
-                if let review = order.review, let landing = review.landing, !landing.isBlankShk {
+                // ---- «پاداش دیدگاه»: کالاهای منتظر دیدگاه + فرم بومی دیدگاه همین سفارش (§29) ----
+                if let review = order.review, let uuid = reviewOrder, review.open + review.early > 0 {
                     Spacer().frame(height: 10)
-                    ReviewStrip(open: review.open, maxReward: review.maxReward) {
-                        if let url = URL(string: landing) { UIApplication.shared.open(url) }
-                    }
+                    ReviewStrip(
+                        open: review.open + review.early,
+                        maxReward: review.maxReward + review.earlyMaxReward,
+                        releaseAt: review.early > 0 ? review.releaseAt.flatMap { $0.isBlankShk ? nil : $0 } : nil,
+                        allEarly: review.open == 0
+                    ) { onOpenReview(uuid, nil) }
                 }
 
                 // ---- اقلام سفارش ----
@@ -211,7 +221,8 @@ private struct OrderDetailContent: View {
                         onProductClick: onProductClick,
                         // در سفارش لغوشده دلیل بالای صفحه اومده؛ این‌جا فقط برای لغو تکی اقلام
                         showItemCancelReason: order.status != "cancelled",
-                        reviewItems: order.review?.items ?? [:]
+                        reviewItems: order.review?.items ?? [:],
+                        onReviewItem: reviewOrder.map { uuid in { onOpenReview(uuid, $0) } }
                     )
                     Spacer().frame(height: 10)
                 }
@@ -569,6 +580,8 @@ private struct ConsignmentCard: View {
     var showItemCancelReason: Bool = true
     // §28: وضعیت دیدگاه هر کالا (کلید = شناسه‌ی محصول)
     var reviewItems: [String: OrderReviewItemDto] = [:]
+    // §29: فرم دیدگاه همان کالا (nil = سرور قدیمی، فقط برچسب)
+    var onReviewItem: ((Int) -> Void)? = nil
     @Environment(\.shkColors) private var colors
 
     var body: some View {
@@ -590,7 +603,9 @@ private struct ConsignmentCard: View {
                     SiteDashedDivider().padding(.vertical, 10)
                 }
                 OrderItemRow(item: item, onClick: { if let slug = item.product?.slug { onProductClick(slug) } })
-                if let id = item.product?.id, let review = reviewItems[String(id)] { OrderReviewChip(review: review) }
+                if let id = item.product?.id, let review = reviewItems[String(id)] {
+                    OrderReviewChip(review: review, onWrite: onReviewItem.map { open in { open(id) } })
+                }
                 // کالای لغوشده (لغو تکی) - برچسب و دلیلی که سایت ثبت کرده
                 if showItemCancelReason && item.status == "cancelled" {
                     let itemReason = plainCancelReason(item.reason)
@@ -618,6 +633,9 @@ private struct ConsignmentCard: View {
 private struct ReviewStrip: View {
     let open: Int
     let maxReward: Int64
+    // پاداش کالای در مهلت مرجوعی دیرتر واریز می‌شود
+    let releaseAt: String?
+    let allEarly: Bool
     let onClick: () -> Void
     @Environment(\.shkColors) private var colors
     @Environment(\.shkIsDark) private var isDark
@@ -632,6 +650,15 @@ private struct ReviewStrip: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let releaseAt {
+                Text(allEarly
+                     ? "پاداش بعد از پایان مهلت مرجوعی سفارش (\(releaseAt.toPersianDigits())) واریز می‌شود."
+                     : "پاداش کالاهایی که هنوز در مهلت مرجوعی هستند بعد از \(releaseAt.toPersianDigits()) واریز می‌شود.")
+                    .shkFont(11, lineHeight: 19)
+                    .foregroundColor(colors.onSurfaceVariant)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             SitePrimaryButton(text: "ثبت دیدگاه", onClick: onClick, icon: RemixIcons.ChatNewLine, height: 38, fillWidth: true)
         }
         .padding(.horizontal, 14)
@@ -640,9 +667,12 @@ private struct ReviewStrip: View {
     }
 }
 
-/** برچسب دیدگاه/پاداش هر کالا - متن و ترتیب شرط‌ها عین صفحه‌ی سفارش سایت (reviewChip) */
+/** برچسب دیدگاه/پاداش هر کالا - متن و ترتیب شرط‌ها عین صفحه‌ی سفارش سایت (reviewChip)؛ کالای منتظر دیدگاه = دکمه‌ی فرم بومی همان کالا */
 private struct OrderReviewChip: View {
     let review: OrderReviewItemDto
+    let onWrite: (() -> Void)?
+
+    private var waitingReward: Int64 { review.early ? review.earlyReward : (review.state == "open" ? review.maxReward : 0) }
 
     // نوع: ok (سبز) / gold (طلایی) / mut (خاکستری)
     private var chip: (kind: String, text: String)? {
@@ -655,7 +685,9 @@ private struct OrderReviewChip: View {
     }
 
     var body: some View {
-        if let chip {
+        if review.reward == nil, let onWrite, waitingReward > 0 {
+            ItemReviewButton(maxReward: waitingReward, onClick: onWrite)
+        } else if let chip {
             HStack(spacing: 0) {
                 if chip.kind == "ok" {
                     SiteStatusChip(text: chip.text, color: SiteStatusColors.Success)
@@ -666,6 +698,36 @@ private struct OrderReviewChip: View {
             }
             .padding(.top, 8)
         }
+    }
+}
+
+/** دکمه‌ی «منتظر دیدگاه شما» زیر هر کالا: فرم دیدگاه فقط همان کالا */
+private struct ItemReviewButton: View {
+    let maxReward: Int64
+    let onClick: () -> Void
+    @Environment(\.shkColors) private var colors
+    @Environment(\.shkIsDark) private var isDark
+
+    var body: some View {
+        Button(action: onClick) {
+            HStack(spacing: 0) {
+                RemixIcon(RemixIcons.ChatNewLine, tint: RewardGold, size: 17)
+                Spacer().frame(width: 6)
+                Text("منتظر دیدگاه شما، تا \(formatTomanFa(maxReward)) تومان پاداش")
+                    .shkFont(11, .bold)
+                    .foregroundColor(rewardGoldText(isDark))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("ثبت دیدگاه").shkFont(11, .bold).foregroundColor(colors.primary)
+                RemixIcon(RemixIcons.ArrowLeftSLine, tint: colors.primary, size: 16)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(rewardGoldSoft(isDark)))
+        }
+        .buttonStyle(SitePressStyle())
+        .padding(.top, 8)
     }
 }
 
@@ -742,7 +804,7 @@ struct ScreenshotOrderHost: View {
                         Image(uiImage: invoice).resizable().scaledToFit()
                     }
                 } else {
-                    OrderDetailContent(order: order, orderId: order.id, onProductClick: { _ in })
+                    OrderDetailContent(order: order, orderId: order.id, onProductClick: { _ in }, onOpenReview: { _, _ in })
                 }
             }
         }
@@ -771,9 +833,9 @@ struct ScreenshotOrderHost: View {
          "tax_amount":0,"get_send_method":{"type":"post","price":80000,"free":false,"item":{"name":"پست پیشتاز"}},
          "get_discount":{"code":"SAMPLE","amount":100000},"payment_gateway_label":"درگاه نمونه",
          "reward_box_paid":20000,"review_url":"https://shkala.com/rv/sample123","buyer":{"name":"مشتری نمونه","phone":"09000000000","national_number":null},
-         "review":{"open":1,"max_reward":23000,"landing":"https://shkala.com/rv/sample123","items":{
+         "review":{"open":1,"max_reward":23000,"landing":"https://shkala.com/rv/sample123","order":"g1","early":1,"early_max_reward":15000,"release_at":"۱۰ دی","items":{
             "11":{"state":"open","reward":null,"max_reward":23000},
-            "12":{"state":"done","reward":{"amount":15000,"status":"granted"},"max_reward":0}}},
+            "12":{"state":"waiting","reward":null,"max_reward":0,"early":true,"early_reward":15000}}},
          "consignments":[{"id":1,"status":"delivered","store":null,"consignment_items":[
             {"id":1,"title":"دوربین مداربسته بولت ۵ مگاپیکسل","status":"delivered","count":2,"price":1200000,"discount":150000,"partner_discount":50000,"get_full_count_price":2400000,
              "get_props":[{"id":1,"name":"رنگ","type":"text","value":"سفید"}],"product":{"id":11,"uuid":"100011","title":"دوربین مداربسته بولت ۵ مگاپیکسل","slug":"a"}},

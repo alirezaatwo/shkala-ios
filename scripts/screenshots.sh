@@ -104,6 +104,17 @@ shot 49b-order-detail-dk  -shkScreen order:detail -shkDark
 shot 49c-order-invoice    -shkScreen order:invoice
 shot 49d-filters          -shkScreen filters
 shot 49e-filters-dark     -shkScreen filters -shkDark
+# فرم بومی دیدگاه سفارش (داده‌ی نمونه): چندکالایی، تک‌کالا، سکه‌ها، تأیید دریافت، تشکر
+shot 49f-review-multi     -shkScreen order-review:multi
+shot 49g-review-multi-dk  -shkScreen order-review:multi -shkDark
+shot 49h-review-single    -shkScreen order-review:single
+shot 49i-review-burst     -shkScreen order-review:burst
+shot 49j-review-rain      -shkScreen order-review:rain
+shot 49k-review-ask       -shkScreen order-review:ask
+shot 49l-review-thanks    -shkScreen order-review:thanks
+shot 49m-review-thanks-dk -shkScreen order-review:thanks -shkDark
+shot 49n-review-expired   -shkScreen order-review:expired
+shot 49o-review-off       -shkScreen order-review:off
 # صفحه‌های بعد از سبد (بدون ورود): نتیجه‌ی سفارش، فرم آدرس، نقشه، سفارش‌ها، تسویه‌حساب
 WAIT=8  shot 50-order-success     -shkScreen route:order-success
 WAIT=8  shot 51-order-review      -shkScreen route:order-review

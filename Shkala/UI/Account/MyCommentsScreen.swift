@@ -11,10 +11,15 @@ import SwiftUI
 struct MyCommentsScreen: View {
     let onBack: () -> Void
     let onOpenProduct: (String) -> Void
+    let onOpenReview: (_ order: String, _ productId: Int) -> Void
     @Environment(\.shkColors) private var colors
     private let repository = CommentRepository()
 
-    init(onBack: @escaping () -> Void, onOpenProduct: @escaping (String) -> Void, initialTab: Int = 0) {
+    init(
+        onBack: @escaping () -> Void, onOpenProduct: @escaping (String) -> Void,
+        onOpenReview: @escaping (_ order: String, _ productId: Int) -> Void, initialTab: Int = 0
+    ) {
+        self.onOpenReview = onOpenReview
         self.onBack = onBack
         self.onOpenProduct = onOpenProduct
         _tab = State(initialValue: initialTab)
@@ -77,7 +82,7 @@ struct MyCommentsScreen: View {
                     onRefresh: {
                         if case .success(let data) = await rewardRepository.getOverview() { overview = data }
                     },
-                    onOpenProduct: onOpenProduct
+                    onOpenReview: onOpenReview
                 )
             } else if currentTab == 2 {
                 RewardBoxTab(repository: rewardRepository, onOpenProduct: onOpenProduct)
@@ -90,6 +95,13 @@ struct MyCommentsScreen: View {
         .task {
             if case .success(let data) = await rewardRepository.getOverview() { overview = data }
             overviewLoading = false
+        }
+        // صفحه‌ی زیرین در iOS زنده می‌ماند: بعد از ثبت دیدگاه، فهرست‌ها دوباره گرفته می‌شوند (اندروید صفحه را از نو می‌سازد)
+        .onReceive(NotificationCenter.default.publisher(for: .shkOrderReviewSent)) { _ in
+            Task {
+                if case .success(let data) = await rewardRepository.getOverview() { overview = data }
+                await refresh()
+            }
         }
         .task(id: searchText) {
             try? await Task.sleep(nanoseconds: 350_000_000)

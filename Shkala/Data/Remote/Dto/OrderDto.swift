@@ -230,13 +230,25 @@ struct OrderReviewDto: ShkDTO {
     let maxReward: Int64
     // صفحه‌ی خصوصی دیدگاه همین سفارش در سایت (/rv/)
     let landing: String?
-    enum CodingKeys: String, CodingKey { case items, open, maxReward = "max_reward", landing }
+    // §29: شماره‌ی سفارش برای فرم بومی + کالاهای ارسال‌شده و در مهلت مرجوعی (nil = سرور قدیمی)
+    let order: String?
+    let early: Int
+    let earlyMaxReward: Int64
+    let releaseAt: String?
+    enum CodingKeys: String, CodingKey {
+        case items, open, maxReward = "max_reward", landing, order, early
+        case earlyMaxReward = "early_max_reward", releaseAt = "release_at"
+    }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         items = (try? c.decodeIfPresent([String: OrderReviewItemDto].self, forKey: .items)) ?? [:]
         open = c.lenientInt(.open) ?? 0
         maxReward = c.lenientInt64(.maxReward) ?? 0
         landing = c.lenientString(.landing)
+        order = c.lenientString(.order)
+        early = c.lenientInt(.early) ?? 0
+        earlyMaxReward = c.lenientInt64(.earlyMaxReward) ?? 0
+        releaseAt = c.lenientString(.releaseAt)
     }
 }
 
@@ -245,12 +257,16 @@ struct OrderReviewItemDto: ShkDTO {
     let state: String?
     let reward: SubmittedReviewRewardDto?
     let maxReward: Int64
-    enum CodingKeys: String, CodingKey { case state, reward, maxReward = "max_reward" }
+    let early: Bool
+    let earlyReward: Int64
+    enum CodingKeys: String, CodingKey { case state, reward, maxReward = "max_reward", early, earlyReward = "early_reward" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         state = c.lenientString(.state)
         reward = try? c.decodeIfPresent(SubmittedReviewRewardDto.self, forKey: .reward)
         maxReward = c.lenientInt64(.maxReward) ?? 0
+        early = c.lenientBool(.early) ?? false
+        earlyReward = c.lenientInt64(.earlyReward) ?? 0
     }
 }
 

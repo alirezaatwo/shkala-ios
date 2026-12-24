@@ -42,6 +42,8 @@ enum AppRoute: Hashable {
     // سفارش‌های من
     case ordersList
     case orderDetail(id: Int)
+    // فرم بومی دیدگاه سفارش (§29)؛ productId = فقط همان کالا، nil = همه‌ی کالاهای سفارش
+    case orderReview(uuid: String, productId: Int?)
     // مرحله‌ی ۵: منوهای «حساب من»
     case wallet
     case walletCharge
@@ -107,6 +109,7 @@ enum AppRoute: Hashable {
         case .orderResult: return "نتیجه‌ی سفارش"
         case .ordersList: return "سفارش‌های من"
         case .orderDetail: return "جزئیات سفارش"
+        case .orderReview: return "ثبت دیدگاه سفارش"
         case .wallet: return "کیف پول"
         case .walletCharge: return "شارژ کیف پول"
         case .walletChargeWebView: return "پرداخت"
@@ -617,7 +620,15 @@ struct AppRoot: View {
             OrderDetailScreen(
                 orderId: orderId,
                 onBack: { navigator.popBackStack() },
-                onProductClick: { slug in navigator.navigate(.productDetail(slug: slug)) }
+                onProductClick: { slug in navigator.navigate(.productDetail(slug: slug)) },
+                onOpenReview: { order, id in navigator.navigate(.orderReview(uuid: order, productId: id)) }
+            )
+        case .orderReview(let uuid, let productId):
+            OrderReviewScreen(
+                orderUuid: uuid,
+                initialProductId: productId,
+                onBack: { navigator.popBackStack() },
+                onOpenRewardBox: { navigator.navigate(.rewardBox) }
             )
         case .categoryProducts(let slug, let title):
             let isDiscountPage = slug == AppRoute.DISCOUNT_PRODUCTS_SLUG
@@ -683,12 +694,14 @@ struct AppRoot: View {
         case .myCommentsList:
             MyCommentsScreen(
                 onBack: { navigator.popBackStack() },
-                onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) }
+                onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) },
+                onOpenReview: { order, id in navigator.navigate(.orderReview(uuid: order, productId: id)) }
             )
         case .rewardBox:
             MyCommentsScreen(
                 onBack: { navigator.popBackStack() },
                 onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) },
+                onOpenReview: { order, id in navigator.navigate(.orderReview(uuid: order, productId: id)) },
                 initialTab: 2
             )
         case .recentlyViewed:

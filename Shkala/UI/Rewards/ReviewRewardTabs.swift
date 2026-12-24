@@ -35,7 +35,7 @@ private struct RewardStatCard: View {
 struct AwaitingReviewsTab: View {
     let overview: ReviewRewardsResponse?
     let onRefresh: () async -> Void
-    let onOpenProduct: (String) -> Void
+    let onOpenReview: (_ order: String, _ productId: Int) -> Void
 
     var body: some View {
         let summary = overview?.summary ?? RewardBoxSummaryDto()
@@ -69,13 +69,9 @@ struct AwaitingReviewsTab: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// در اپ: صفحه‌ی کالا (فرم دیدگاه پاداش‌دار همان‌جاست)؛ اگر کالا آدرس نداشت، صفحه‌ی دیدگاه سفارش در مرورگر
+    /// فرم بومی دیدگاه همین کالا (§29)
     private func write(_ row: AwaitingReviewDto) {
-        if let slug = row.product?.slug, !slug.isBlankShk {
-            onOpenProduct(slug)
-        } else if let landing = row.landing, let url = URL(string: landing) {
-            UIApplication.shared.open(url)
-        }
+        if let order = row.order, !order.isBlankShk, let id = row.product?.id, id > 0 { onOpenReview(order, id) }
     }
 }
 
@@ -103,6 +99,7 @@ private struct AwaitingRow: View {
                     Text(meta)
                         .shkFont(11, lineHeight: 18)
                         .foregroundColor(colors.onSurfaceVariant)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -124,6 +121,7 @@ private struct AwaitingRow: View {
     private var meta: String {
         var s = "سفارش \((row.order ?? "").toPersianDigits())"
         if let d = row.deadline, !d.isBlankShk { s += " · مهلت پاداش تا \(d.toPersianDigits())" }
+        if row.early, let r = row.releaseAt, !r.isBlankShk { s += " · واریز پاداش بعد از پایان مهلت مرجوعی (\(r.toPersianDigits()))" }
         return s
     }
 }

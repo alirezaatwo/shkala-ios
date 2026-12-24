@@ -383,7 +383,8 @@ enum ApiService {
     // ---- پاداش دیدگاه و صندوق پاداش (§25) ----
 
     static func getReviewRewards() async throws -> ApiResponse<ReviewRewardsResponse> {
-        try await api.call(.get, "api/v2/review-rewards", as: ReviewRewardsResponse.self)
+        // early=1: کالاهای در مهلت مرجوعی هم بیایند (§29)
+        try await api.call(.get, "api/v2/review-rewards", query: ["early": "1"], as: ReviewRewardsResponse.self)
     }
 
     static func getRewardBox(page: Int = 1) async throws -> ApiResponse<RewardBoxLedgerResponse> {
@@ -392,6 +393,16 @@ enum ApiService {
 
     static func getProductReviewReward(_ slug: String) async throws -> ApiResponse<ProductReviewRewardDto> {
         try await api.call(.get, "api/v2/products/\(enc(slug))/review-reward", as: ProductReviewRewardDto.self)
+    }
+
+    // ---- فرم بومی دیدگاه سفارش (§29) ----
+
+    static func getOrderReview(_ uuid: String) async throws -> ApiResponse<OrderReviewPageDto> {
+        try await api.call(.get, "api/v2/order-reviews/\(enc(uuid))", as: OrderReviewPageDto.self)
+    }
+
+    static func submitOrderReview(_ uuid: String, productId: Int, parts: [MultipartPart]) async throws -> ApiResponse<OrderReviewSubmitResponse> {
+        try await api.callMultipart(.post, "api/v2/order-reviews/\(enc(uuid))/\(productId)", parts: parts, as: OrderReviewSubmitResponse.self)
     }
 
     static func getOrderStatus(uuid: String) async throws -> ApiResponse<OrderStatusResponse> {

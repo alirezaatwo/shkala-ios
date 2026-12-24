@@ -101,6 +101,7 @@ enum OnlineScreen {
         case .orderDetail(let id): return ["id": String(id)]
         case .ticketDetail(let id): return ["id": String(id)]
         case .prefactorDetail(let uuid), .prefactorAddresses(let uuid): return ["uuid": uuid]
+        case .orderReview(let uuid, _): return ["uuid": uuid]
         default: return [:]
         }
     }
@@ -253,6 +254,7 @@ enum OnlineScreen {
         case .orderResult: return "order-result"
         case .ordersList: return "orders-list"
         case .orderDetail: return "order-detail"
+        case .orderReview: return "order-review"
         case .wallet: return "wallet"
         case .walletCharge: return "wallet-charge"
         case .walletChargeWebView: return "wallet-charge-webview"
