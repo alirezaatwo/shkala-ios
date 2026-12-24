@@ -705,7 +705,6 @@ private struct OrderReviewChip: View {
 private struct ItemReviewButton: View {
     let maxReward: Int64
     let onClick: () -> Void
-    @Environment(\.shkColors) private var colors
     @Environment(\.shkIsDark) private var isDark
 
     var body: some View {
@@ -719,8 +718,8 @@ private struct ItemReviewButton: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("ثبت دیدگاه").shkFont(11, .bold).foregroundColor(colors.primary)
-                RemixIcon(RemixIcons.ArrowLeftSLine, tint: colors.primary, size: 16)
+                Text("ثبت دیدگاه").shkFont(11, .bold).foregroundColor(rewardGoldText(isDark))
+                RemixIcon(RemixIcons.ArrowLeftSLine, tint: rewardGoldText(isDark), size: 16)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)

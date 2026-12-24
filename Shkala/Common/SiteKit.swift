@@ -359,7 +359,8 @@ struct SiteTextField<Trailing: View>: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
-            .frame(minHeight: minHeight)
+            // چندخطی: متن از بالای کادر شروع می‌شود (مثل اندروید)
+            .frame(minHeight: minHeight, alignment: singleLine ? .center : .top)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(enabled ? fill : fill.opacity(0.5)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(borderColor, lineWidth: 1))
             .animation(.easeInOut(duration: 0.2), value: focused)

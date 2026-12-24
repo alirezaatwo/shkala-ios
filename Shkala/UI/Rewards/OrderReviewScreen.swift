@@ -327,14 +327,14 @@ private struct ReviewFormView: View {
     @Environment(\.shkColors) private var colors
     @Environment(\.shkIsDark) private var isDark
 
-    // پاداش تا الان / حداکثر (مثل totals سایت: کالاهای باز + پاداش کالاهای ثبت‌شده)
+    // پاداش تا الان / حداکثر (مثل totals سایت: کالاهای باز + پاداش کالاهای ثبت‌شده)؛ پاداش خاموش = بدون مبلغ
     private var totals: (pot: Int64, got: Int64) {
         var pot: Int64 = 0, got: Int64 = 0
         for r in model.rows {
             if let c = calcOf(page, r, model.drafts[r.productId]) {
                 pot += c.pot
                 got += c.sum
-            } else if r.state == "done", let w = r.reward, hasPaidStatus(w.status) {
+            } else if page.active, r.state == "done", let w = r.reward, hasPaidStatus(w.status) {
                 pot += w.amount
                 got += w.amount
             }
