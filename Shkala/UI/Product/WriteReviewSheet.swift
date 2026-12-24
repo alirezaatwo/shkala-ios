@@ -4,7 +4,7 @@ import PhotosUI
 /// معادل validateReviewImage اندروید: فرمت و حجم طبق محدودیت‌های تنظیم‌شده‌ی مدیر (همان قانون سرور)
 func validateReviewImage(_ data: Data, rules: ReviewImageRulesDto? = nil) -> String? {
     let formats = reviewImageFormats(rules)
-    let format = isPngData(data) ? "png" : isJpegData(data) ? "jpg" : isWebpData(data) ? "webp" : ""
+    let format = isPngData(data) ? "png" : isJpegData(data) ? "jpg" : isWebpData(data) ? "webp" : isHeicData(data) ? "heic" : ""
     if !formats.contains(format) { return reviewImageInvalidMessage(rules) }
     if Double(data.count) / 1024 > Double(reviewImageMaxKb(rules)) { return reviewImageInvalidMessage(rules) }
     return nil
@@ -147,8 +147,15 @@ struct WriteReviewSheet: View {
                         break
                     }
                     guard var data = try? await item.loadTransferable(type: Data.self) else { continue }
-                    if !isPngData(data) && !isJpegData(data) && !isWebpData(data), let image = UIImage(data: data), let jpg = image.jpegData(compressionQuality: 0.9) {
-                        data = jpg
+                    // HEIC وقتی سرور قبولش دارد همان‌طور فرستاده می‌شه؛ بقیه‌ی نوع‌ها (و HEIC در سرور بدون پشتیبانی) به JPG تبدیل می‌شن
+                    let heicAllowed = isHeicData(data) && reviewImageFormats(imageRules).contains("heic")
+                    if !isPngData(data) && !isJpegData(data) && !isWebpData(data) && !heicAllowed, let image = UIImage(data: data) {
+                        // تبدیل ممکنه حجم را از اصل عکس بیشتر کنه؛ کیفیت تا رسیدن به سقف حجم پایین میاد
+                        for quality in [0.9, 0.75, 0.6] {
+                            guard let jpg = image.jpegData(compressionQuality: quality) else { break }
+                            data = jpg
+                            if jpg.count <= reviewImageMaxKb(imageRules) * 1024 { break }
+                        }
                     }
                     if let error = validateReviewImage(data, rules: imageRules) {
                         ShkToast.shared.show(error)

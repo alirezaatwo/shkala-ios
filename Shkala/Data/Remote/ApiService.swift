@@ -96,7 +96,7 @@ enum ApiService {
     }
 
     /// فاز ۱۰: مرتب‌سازی/فیلتر - دقیقاً همون پارامترهایی که ProductsArchiveService.php سایت می‌فهمه؛
-    /// فیلترهای اختصاصی با فرمت filters[عنوان]=مقدار
+    /// فیلترهای اختصاصی با فرمت filters[عنوان][0]=مقدار؛ facets=multi (§28): گزینه‌های انتخاب‌نشده‌ی همان بخش هم برگردند
     static func getProducts(
         page: Int = 1,
         category: String? = nil,
@@ -111,6 +111,7 @@ enum ApiService {
         available: Int? = nil,
         discount: Int? = nil,
         random: Int? = nil,
+        facets: String? = nil,
         dynamicFilters: [String: String] = [:]
     ) async throws -> ApiResponse<ProductsResponse> {
         var query: [String: String?] = [
@@ -119,6 +120,7 @@ enum ApiService {
             "popular": popular.map(String.init), "most_sale": mostSale.map(String.init),
             "expensive": expensive.map(String.init), "available": available.map(String.init),
             "discount": discount.map(String.init), "random": random.map(String.init),
+            "facets": facets,
         ]
         for (k, v) in dynamicFilters { query[k] = v }
         return try await api.call(.get, "api/v2/products", query: query, as: ProductsResponse.self)

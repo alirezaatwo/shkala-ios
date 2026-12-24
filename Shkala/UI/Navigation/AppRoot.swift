@@ -61,6 +61,8 @@ enum AppRoute: Hashable {
     case ticketDetail(id: Int)
     case favoritesList
     case myCommentsList
+    // زبانه‌ی «صندوق پاداش» همان صفحه
+    case rewardBox
     case recentlyViewed
     case activeSessions
     case editProfile
@@ -122,6 +124,7 @@ enum AppRoute: Hashable {
         case .ticketDetail: return "تیکت"
         case .favoritesList: return "علاقه‌مندی‌های من"
         case .myCommentsList: return "دیدگاه‌های من"
+        case .rewardBox: return "صندوق پاداش"
         case .recentlyViewed: return "بازدیدهای اخیر"
         case .activeSessions: return "نشست‌های فعال"
         case .editProfile: return "ویرایش حساب کاربری"
@@ -529,7 +532,8 @@ struct AppRoot: View {
             onEditProfileClick: { navigator.navigate(.editProfile) },
             onAddressesClick: { navigator.navigate(.addresses) },
             onCompareClick: { navigator.navigate(.compare) },
-            onPartnerClick: { isPartner in navigator.navigate(isPartner ? .partnerCommissions : .partnerRequest) }
+            onPartnerClick: { isPartner in navigator.navigate(isPartner ? .partnerCommissions : .partnerRequest) },
+            onRewardBoxClick: { navigator.navigate(.rewardBox) }
         ))
         .id(accountEpoch)
     }
@@ -680,6 +684,12 @@ struct AppRoot: View {
             MyCommentsScreen(
                 onBack: { navigator.popBackStack() },
                 onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) }
+            )
+        case .rewardBox:
+            MyCommentsScreen(
+                onBack: { navigator.popBackStack() },
+                onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) },
+                initialTab: 2
             )
         case .recentlyViewed:
             RecentlyViewedScreen(

@@ -118,7 +118,7 @@ struct ProductReviewsRepository {
         parts += weakness.map { .text("weakness[]", $0) }
         // پسوند فایل از نوع واقعی تصویر گرفته می‌شه چون سرور پسوند را از نام فایل ذخیره می‌کند
         for (i, data) in (images ?? []).enumerated() {
-            let ext = isPngData(data) ? "png" : isWebpData(data) ? "webp" : "jpg"
+            let ext = isPngData(data) ? "png" : isWebpData(data) ? "webp" : isHeicData(data) ? "heic" : "jpg"
             parts.append(MultipartPart(name: "images[]", data: data, fileName: "review_image_\(Int(Date().timeIntervalSince1970 * 1000))_\(i).\(ext)", mimeType: ext == "jpg" ? "image/jpeg" : "image/\(ext)"))
         }
         do {
@@ -233,4 +233,11 @@ func isWebpData(_ data: Data) -> Bool {
 /// امضای فایل JPEG
 func isJpegData(_ data: Data) -> Bool {
     data.count > 3 && data[data.startIndex] == 0xFF && data[data.startIndex + 1] == 0xD8
+}
+
+/// امضای فایل HEIC/HEIF (ftyp + برند تصویری)
+func isHeicData(_ data: Data) -> Bool {
+    let b = [UInt8](data.prefix(12))
+    guard b.count == 12, String(decoding: b[4..<8], as: UTF8.self) == "ftyp" else { return false }
+    return ["heic", "heix", "heim", "heis", "mif1"].contains(String(decoding: b[8..<12], as: UTF8.self))
 }

@@ -95,13 +95,30 @@ struct RewardBoxLedgerResponse: ShkDTO {
     let summary: RewardBoxSummaryDto?
     let credits: [RewardCreditDto]
     let pagination: SimplePaginationDto?
-    enum CodingKeys: String, CodingKey { case status, summary, credits, pagination }
+    // پاداش‌های منتظر پایان مهلت مرجوعی (§28)
+    let early: [EarlyRewardDto]
+    enum CodingKeys: String, CodingKey { case status, summary, credits, pagination, early }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         status = c.lenientString(.status)
         summary = try? c.decodeIfPresent(RewardBoxSummaryDto.self, forKey: .summary)
         credits = c.lossyList(RewardCreditDto.self, .credits) ?? []
         pagination = try? c.decodeIfPresent(SimplePaginationDto.self, forKey: .pagination)
+        early = c.lossyList(EarlyRewardDto.self, .early) ?? []
+    }
+}
+
+/** پاداش دیدگاه زودهنگام: بعد از پایان مهلت مرجوعی سفارش واریز می‌شود */
+struct EarlyRewardDto: ShkDTO {
+    let amount: Int64
+    let releaseAt: String?
+    let product: String?
+    enum CodingKeys: String, CodingKey { case amount, product, releaseAt = "release_at" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        amount = c.lenientInt64(.amount) ?? 0
+        releaseAt = c.lenientString(.releaseAt)
+        product = c.lenientString(.product)
     }
 }
 
@@ -220,12 +237,15 @@ struct CommentRewardDto: ShkDTO {
     // pending / granted / denied / none
     let status: String?
     let reason: String?
-    enum CodingKeys: String, CodingKey { case amount, status, reason }
+    // دیدگاه زودهنگام (§28): تاریخ واریز بعد از پایان مهلت مرجوعی
+    let releaseAt: String?
+    enum CodingKeys: String, CodingKey { case amount, status, reason, releaseAt = "release_at" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         amount = c.lenientInt64(.amount) ?? 0
         status = c.lenientString(.status)
         reason = c.lenientString(.reason)
+        releaseAt = c.lenientString(.releaseAt)
     }
 }
 

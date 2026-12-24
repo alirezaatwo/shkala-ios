@@ -194,6 +194,14 @@ private struct OrderDetailContent: View {
 
                 RecipientInfoCard(order: order)
 
+                // ---- «پاداش دیدگاه»: کالاهای منتظر دیدگاه + صفحه‌ی خصوصی دیدگاه همین سفارش (مثل سایت) ----
+                if let review = order.review, let landing = review.landing, !landing.isBlankShk {
+                    Spacer().frame(height: 10)
+                    ReviewStrip(open: review.open, maxReward: review.maxReward) {
+                        if let url = URL(string: landing) { UIApplication.shared.open(url) }
+                    }
+                }
+
                 // ---- اقلام سفارش ----
                 Spacer().frame(height: 20)
                 SiteSectionTitle("اقلام سفارش").padding(.bottom, 10)
@@ -202,7 +210,8 @@ private struct OrderDetailContent: View {
                         consignment: consignment,
                         onProductClick: onProductClick,
                         // در سفارش لغوشده دلیل بالای صفحه اومده؛ این‌جا فقط برای لغو تکی اقلام
-                        showItemCancelReason: order.status != "cancelled"
+                        showItemCancelReason: order.status != "cancelled",
+                        reviewItems: order.review?.items ?? [:]
                     )
                     Spacer().frame(height: 10)
                 }
@@ -231,6 +240,10 @@ private struct OrderDetailContent: View {
                         valueColor: colors.primary,
                         emphasized: true
                     )
+                    // سهمی از همین مبلغ که از صندوق پاداش پرداخت شده
+                    if let paid = order.rewardBoxPaid, paid > 0 {
+                        SiteKeyValueRow(label: "پرداخت از صندوق پاداش", value: tomanText(paid))
+                    }
                 }
 
                 Spacer().frame(height: 24)
@@ -554,6 +567,8 @@ private struct ConsignmentCard: View {
     let consignment: OrderConsignmentDto
     let onProductClick: (String) -> Void
     var showItemCancelReason: Bool = true
+    // §28: وضعیت دیدگاه هر کالا (کلید = شناسه‌ی محصول)
+    var reviewItems: [String: OrderReviewItemDto] = [:]
     @Environment(\.shkColors) private var colors
 
     var body: some View {
@@ -575,6 +590,7 @@ private struct ConsignmentCard: View {
                     SiteDashedDivider().padding(.vertical, 10)
                 }
                 OrderItemRow(item: item, onClick: { if let slug = item.product?.slug { onProductClick(slug) } })
+                if let id = item.product?.id, let review = reviewItems[String(id)] { OrderReviewChip(review: review) }
                 // کالای لغوشده (لغو تکی) - برچسب و دلیلی که سایت ثبت کرده
                 if showItemCancelReason && item.status == "cancelled" {
                     let itemReason = plainCancelReason(item.reason)
@@ -594,6 +610,61 @@ private struct ConsignmentCard: View {
                     .padding(.top, 8)
                 }
             }
+        }
+    }
+}
+
+/** نوار «منتظر دیدگاه شما» با دکمه‌ی صفحه‌ی دیدگاه سفارش (سایت: .rv-strip) */
+private struct ReviewStrip: View {
+    let open: Int
+    let maxReward: Int64
+    let onClick: () -> Void
+    @Environment(\.shkColors) private var colors
+    @Environment(\.shkIsDark) private var isDark
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                RemixIcon(RemixIcons.Gift2Fill, tint: RewardGold, size: 22)
+                Text("\(open.toPersianDigits()) کالای این سفارش منتظر دیدگاه شماست؛ تا \(formatTomanFa(maxReward)) تومان پاداش.")
+                    .shkFont(13, lineHeight: 22)
+                    .foregroundColor(colors.onSurface)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            SitePrimaryButton(text: "ثبت دیدگاه", onClick: onClick, icon: RemixIcons.ChatNewLine, height: 38, fillWidth: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(rewardGoldSoft(isDark)))
+    }
+}
+
+/** برچسب دیدگاه/پاداش هر کالا - متن و ترتیب شرط‌ها عین صفحه‌ی سفارش سایت (reviewChip) */
+private struct OrderReviewChip: View {
+    let review: OrderReviewItemDto
+
+    // نوع: ok (سبز) / gold (طلایی) / mut (خاکستری)
+    private var chip: (kind: String, text: String)? {
+        if let r = review.reward, r.status == "granted" { return ("ok", "پاداش دیدگاه: \(formatTomanFa(r.amount)) تومان واریز شد") }
+        if let r = review.reward, r.status == "pending" { return ("gold", "دیدگاه ثبت شد، پاداش پس از تأیید: \(formatTomanFa(r.amount)) تومان") }
+        if review.state == "done" { return ("ok", "دیدگاه ثبت شده") }
+        if review.state == "open" && review.maxReward > 0 { return ("gold", "منتظر دیدگاه شما، تا \(formatTomanFa(review.maxReward)) تومان پاداش") }
+        if review.state == "expired" { return ("mut", "مهلت پاداش دیدگاه تمام شده") }
+        return nil
+    }
+
+    var body: some View {
+        if let chip {
+            HStack(spacing: 0) {
+                if chip.kind == "ok" {
+                    SiteStatusChip(text: chip.text, color: SiteStatusColors.Success)
+                } else {
+                    RewardChip(text: chip.text, muted: chip.kind == "mut", icon: nil)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 8)
         }
     }
 }
@@ -649,5 +720,66 @@ private struct OrderItemRow: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onTapGesture { if item.product != nil { onClick() } }
+    }
+}
+
+// ===================================================================================
+// فقط عکس‌برداری CI (order:detail / order:invoice): این صفحه‌ها ورود لازم دارند، پس با داده‌ی نمونه
+// ===================================================================================
+
+struct ScreenshotOrderHost: View {
+    // detail = صفحه‌ی جزئیات سفارش، invoice = صفحه‌ی اول فاکتور PDF
+    let mode: String
+    @Environment(\.shkColors) private var colors
+    @State private var invoice: UIImage? = nil
+
+    var body: some View {
+        ZStack {
+            colors.background.ignoresSafeArea()
+            if let order = Self.sample(withAddress: mode == "invoice") {
+                if mode == "invoice" {
+                    if let invoice {
+                        Image(uiImage: invoice).resizable().scaledToFit()
+                    }
+                } else {
+                    OrderDetailContent(order: order, orderId: order.id, onProductClick: { _ in })
+                }
+            }
+        }
+        .task {
+            guard mode == "invoice", let order = Self.sample(withAddress: true),
+                  let file = try? await InvoicePdfGenerator.generate(order: order, logoUrl: nil),
+                  let page = CGPDFDocument(file as CFURL)?.page(at: 1) else { return }
+            let size = CGSize(width: 1190, height: 1684)
+            invoice = UIGraphicsImageRenderer(size: size).image { ctx in
+                UIColor.white.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+                ctx.cgContext.translateBy(x: 0, y: size.height)
+                ctx.cgContext.scaleBy(x: 2, y: -2)
+                ctx.cgContext.drawPDFPage(page)
+            }
+        }
+    }
+
+    private static func sample(withAddress: Bool) -> OrderDetailDto? {
+        let address = withAddress ? """
+        "get_address":{"type":"address","address":{"first_name":"مشتری","last_name":"نمونه","state":"استان گیلان","city":"رشت","phone":"09000000000","postal_code":"4100000000","full_address":"خیابان نمونه، کوچه‌ی اول، پلاک ۱"}},
+        """ : ""
+        let json = """
+        {"id":1,"uuid":"8f3a21c7","order_group_uuid":"g1","status":"delivered","start_process":true,\(address)
+         "jalali_created_at":["۲ دی ۱۴۰۵","1405/10/02"],"get_total_bill":{"price":3300000,"discount":350000,"send_price":80000},
+         "tax_amount":0,"get_send_method":{"type":"post","price":80000,"free":false,"item":{"name":"پست پیشتاز"}},
+         "get_discount":{"code":"SAMPLE","amount":100000},"payment_gateway_label":"درگاه نمونه",
+         "reward_box_paid":20000,"review_url":"https://shkala.com/rv/sample123","buyer":{"name":"مشتری نمونه","phone":"09000000000","national_number":null},
+         "review":{"open":1,"max_reward":23000,"landing":"https://shkala.com/rv/sample123","items":{
+            "11":{"state":"open","reward":null,"max_reward":23000},
+            "12":{"state":"done","reward":{"amount":15000,"status":"granted"},"max_reward":0}}},
+         "consignments":[{"id":1,"status":"delivered","store":null,"consignment_items":[
+            {"id":1,"title":"دوربین مداربسته بولت ۵ مگاپیکسل","status":"delivered","count":2,"price":1200000,"discount":150000,"partner_discount":50000,"get_full_count_price":2400000,
+             "get_props":[{"id":1,"name":"رنگ","type":"text","value":"سفید"}],"product":{"id":11,"uuid":"100011","title":"دوربین مداربسته بولت ۵ مگاپیکسل","slug":"a"}},
+            {"id":2,"title":"هارد اینترنال ۲ ترابایت مخصوص دوربین","status":"delivered","count":1,"price":900000,"discount":50000,"get_full_count_price":900000,
+             "product":{"id":12,"uuid":"100012","title":"هارد اینترنال ۲ ترابایت مخصوص دوربین","slug":"b"}}]}]}
+        """
+        return try? ShkJSON.decoder.decode(OrderDetailDto.self, from: Data(json.utf8))
     }
 }

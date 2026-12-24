@@ -126,6 +126,10 @@ struct RootView: View {
             ScreenshotSuggestionsHost(panel: panel).systemBarsBackground()
         case .suggestionsPage:
             ScreenshotSuggestionsHost(panel: false, page: true).systemBarsBackground()
+        case .order(let part):
+            ScreenshotOrderHost(mode: part).systemBarsBackground()
+        case .filters:
+            ScreenshotFiltersHost().systemBarsBackground()
         case .route(let name):
             AppRoot(isDarkTheme: mode.dark)
                 .systemBarsBackground()
@@ -202,6 +206,9 @@ struct ScreenshotMode {
         // «محصولات پیشنهادی» (suggestions / suggestions:panel / suggestions:page = دکمه‌ها + شیت دکمه با سبد نمونه)
         case suggestions(Bool)
         case suggestionsPage
+        // جزئیات سفارش و فاکتور PDF با داده‌ی نمونه (order:detail / order:invoice) و سایدبار فیلتر چندانتخابی (filters)
+        case order(String)
+        case filters
         // صفحه‌های تسویه‌حساب/پرداخت/سفارش‌ها که بدون ورود هم باز می‌شن (route:<نام>)
         case route(String)
     }
@@ -370,6 +377,8 @@ struct ScreenshotMode {
         case "product": screen = .product(parts.count > 1 ? parts[1...].joined(separator: ":") : "")
         case "cart": screen = .cart
         case "suggestions": screen = parts.count > 1 && parts[1] == "page" ? .suggestionsPage : .suggestions(parts.count > 1 && parts[1] == "panel")
+        case "order": screen = .order(parts.count > 1 ? parts[1] : "detail")
+        case "filters": screen = .filters
         case "route": screen = .route(parts.count > 1 ? parts[1] : "")
         default: screen = .main
         }

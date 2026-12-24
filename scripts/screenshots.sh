@@ -98,6 +98,12 @@ shot 48d-suggestions-pnl-dk -shkScreen suggestions:panel -shkDark
 # دکمه‌ی صفحه‌ی محصول (طرح ۱ و ۴) + شیت دکمه با سبد نمونه (لیبل سبز + تعداد قابل تغییر)
 shot 48e-suggestions-page    -shkScreen suggestions:page
 shot 48f-suggestions-page-dk -shkScreen suggestions:page -shkDark
+# جزئیات سفارش (نوار و چیپ دیدگاه)، فاکتور PDF با QR و سایدبار فیلتر چندانتخابی (داده‌ی نمونه)
+shot 49a-order-detail     -shkScreen order:detail
+shot 49b-order-detail-dk  -shkScreen order:detail -shkDark
+shot 49c-order-invoice    -shkScreen order:invoice
+shot 49d-filters          -shkScreen filters
+shot 49e-filters-dark     -shkScreen filters -shkDark
 # صفحه‌های بعد از سبد (بدون ورود): نتیجه‌ی سفارش، فرم آدرس، نقشه، سفارش‌ها، تسویه‌حساب
 WAIT=8  shot 50-order-success     -shkScreen route:order-success
 WAIT=8  shot 51-order-review      -shkScreen route:order-review

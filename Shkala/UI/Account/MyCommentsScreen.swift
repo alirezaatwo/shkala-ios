@@ -14,6 +14,12 @@ struct MyCommentsScreen: View {
     @Environment(\.shkColors) private var colors
     private let repository = CommentRepository()
 
+    init(onBack: @escaping () -> Void, onOpenProduct: @escaping (String) -> Void, initialTab: Int = 0) {
+        self.onBack = onBack
+        self.onOpenProduct = onOpenProduct
+        _tab = State(initialValue: initialTab)
+    }
+
     @State private var searchText = ""
     @State private var comments: [UserCommentDto] = []
     @State private var isLoading = true
@@ -24,7 +30,7 @@ struct MyCommentsScreen: View {
     @State private var overview: ReviewRewardsResponse? = nil
     @State private var overviewLoading = true
     // ۰ منتظر دیدگاه (پیش‌فرض مثل سایت)، ۱ دیدگاه‌های من، ۲ صندوق پاداش
-    @State private var tab = 0
+    @State private var tab: Int
     private var rewardsVisible: Bool { overview?.visible == true }
     private var currentTab: Int { rewardsVisible ? tab : 1 }
 
@@ -188,8 +194,10 @@ private struct CommentCard: View {
                 let label = r.status == "pending" ? "در انتظار تأیید" : (r.status == "granted" ? "واریز شد" : "بدون پاداش")
                 let withAmount = r.amount > 0 && (r.status == "pending" || r.status == "granted")
                 Spacer().frame(height: 10)
+                // دیدگاه زودهنگام: واریز بعد از پایان مهلت مرجوعی
+                let release = r.releaseAt.flatMap { $0.isBlankShk ? nil : "، واریز بعد از \($0.toPersianDigits())" } ?? ""
                 RewardChip(
-                    text: withAmount ? "\(label): \(formatTomanFa(r.amount)) تومان" : label,
+                    text: (withAmount ? "\(label): \(formatTomanFa(r.amount)) تومان" : label) + release,
                     muted: r.status != "pending" && r.status != "granted"
                 )
             }

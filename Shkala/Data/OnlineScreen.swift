@@ -55,6 +55,7 @@ enum OnlineScreen {
         "ticket-detail": "تیکت پشتیبانی",
         "favorites-list": "علاقه‌مندی‌ها",
         "my-comments-list": "دیدگاه‌های من",
+        "reward-box": "صندوق پاداش",
         "recently-viewed": "بازدیدهای اخیر",
         "in-carts-now": "محصولات داخل سبد دیگران",
         "active-sessions": "دستگاه‌های فعال",
@@ -269,6 +270,7 @@ enum OnlineScreen {
         case .ticketDetail: return "ticket-detail"
         case .favoritesList: return "favorites-list"
         case .myCommentsList: return "my-comments-list"
+        case .rewardBox: return "reward-box"
         case .recentlyViewed: return "recently-viewed"
         case .activeSessions: return "active-sessions"
         case .editProfile: return "edit-profile"
