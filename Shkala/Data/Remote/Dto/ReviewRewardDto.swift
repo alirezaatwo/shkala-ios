@@ -76,9 +76,12 @@ struct AwaitingReviewDto: ShkDTO {
     // حداکثر پاداش یک دیدگاه کامل؛ ۰ = بدون پاداش
     let reward: Int64
     let deadline: String?
-    // صفحه‌ی خصوصی دیدگاه سفارش در سایت (در مرورگر باز می‌شود)
+    // صفحه‌ی خصوصی دیدگاه سفارش در سایت
     let landing: String?
-    enum CodingKeys: String, CodingKey { case product, order, reward, deadline, landing }
+    // §29: ارسال شده و هنوز در مهلت مرجوعی؛ پاداش بعد از releaseAt واریز می‌شود
+    let early: Bool
+    let releaseAt: String?
+    enum CodingKeys: String, CodingKey { case product, order, reward, deadline, landing, early, releaseAt = "release_at" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         product = try? c.decodeIfPresent(RewardProductDto.self, forKey: .product)
@@ -86,6 +89,124 @@ struct AwaitingReviewDto: ShkDTO {
         reward = c.lenientInt64(.reward) ?? 0
         deadline = c.lenientString(.deadline)
         landing = c.lenientString(.landing)
+        early = c.lenientBool(.early) ?? false
+        releaseAt = c.lenientString(.releaseAt)
+    }
+}
+
+// ---- فرم بومی دیدگاه سفارش (§29) ----
+
+/// GET api/v2/order-reviews/{uuid}: کالاهای قابل دیدگاه یک سفارش (همان صفحه‌ی /rv/ سایت)
+struct OrderReviewPageDto: ShkDTO {
+    let status: String?
+    // false = پاداش دیدگاه خاموش: فرم بدون مبلغ و سکه
+    let active: Bool
+    let userName: String?
+    let order: OrderReviewInfoDto?
+    let googleUrl: String?
+    let minLength: Int
+    let longLength: Int
+    let imageMax: Int
+    let imageRules: ReviewImageRulesDto?
+    var items: [OrderReviewRowDto]
+    let boxBalance: Int64
+    let boxMinCart: Int64
+    enum CodingKeys: String, CodingKey {
+        case status, active, order, items
+        case userName = "user_name", googleUrl = "google_url", minLength = "min_length", longLength = "long_length"
+        case imageMax = "image_max", imageRules = "image_rules", boxBalance = "box_balance", boxMinCart = "box_min_cart"
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = c.lenientString(.status)
+        active = c.lenientBool(.active) ?? false
+        userName = c.lenientString(.userName)
+        order = try? c.decodeIfPresent(OrderReviewInfoDto.self, forKey: .order)
+        googleUrl = c.lenientString(.googleUrl)
+        minLength = c.lenientInt(.minLength) ?? 0
+        longLength = c.lenientInt(.longLength) ?? 0
+        imageMax = c.lenientInt(.imageMax) ?? 0
+        imageRules = try? c.decodeIfPresent(ReviewImageRulesDto.self, forKey: .imageRules)
+        items = c.lossyList(OrderReviewRowDto.self, .items) ?? []
+        boxBalance = c.lenientInt64(.boxBalance) ?? 0
+        boxMinCart = c.lenientInt64(.boxMinCart) ?? 0
+    }
+}
+
+struct OrderReviewInfoDto: ShkDTO {
+    let uuid: String?
+    let deliveredAt: String?
+    let deadline: String?
+    let releaseAt: String?
+    enum CodingKeys: String, CodingKey { case uuid, deadline, deliveredAt = "delivered_at", releaseAt = "release_at" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        uuid = c.lenientString(.uuid)
+        deliveredAt = c.lenientString(.deliveredAt)
+        deadline = c.lenientString(.deadline)
+        releaseAt = c.lenientString(.releaseAt)
+    }
+}
+
+struct OrderReviewRowDto: ShkDTO {
+    let product: RewardProductDto?
+    // open / early (ارسال شده و در مهلت مرجوعی) / done / expired
+    var state: String?
+    // nil = بدون پاداش (مهلت گذشته، ثبت شده یا پاداش خاموش)
+    var values: ReviewRewardValuesDto?
+    var reward: OrderReviewRewardDto?
+    var commentStatus: String?
+    var productId: Int { product?.id ?? 0 }
+    enum CodingKeys: String, CodingKey { case product, state, values, reward, commentStatus = "comment_status" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        product = try? c.decodeIfPresent(RewardProductDto.self, forKey: .product)
+        state = c.lenientString(.state)
+        values = try? c.decodeIfPresent(ReviewRewardValuesDto.self, forKey: .values)
+        reward = try? c.decodeIfPresent(OrderReviewRewardDto.self, forKey: .reward)
+        commentStatus = c.lenientString(.commentStatus)
+    }
+}
+
+struct OrderReviewRewardDto: ShkDTO {
+    let amount: Int64
+    let status: String?
+    // تا پایان مهلت مرجوعی می‌ماند
+    let early: Bool
+    enum CodingKeys: String, CodingKey { case amount, status, early }
+    init(amount: Int64, status: String?, early: Bool) {
+        self.amount = amount
+        self.status = status
+        self.early = early
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        amount = c.lenientInt64(.amount) ?? 0
+        status = c.lenientString(.status)
+        early = c.lenientBool(.early) ?? false
+    }
+}
+
+/// POST api/v2/order-reviews/{uuid}/{product}: ثبت دیدگاه یک کالا
+struct OrderReviewSubmitResponse: ShkDTO {
+    let status: String?
+    // already_commented / not_received / too_short / images / blocked / closed / invalid
+    let code: String?
+    let message: String?
+    let reward: SubmittedReviewRewardDto?
+    enum CodingKeys: String, CodingKey { case status, code, message, reward }
+    init(status: String?, code: String?, message: String?) {
+        self.status = status
+        self.code = code
+        self.message = message
+        reward = nil
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = c.lenientString(.status)
+        code = c.lenientString(.code)
+        message = c.lenientString(.message)
+        reward = try? c.decodeIfPresent(SubmittedReviewRewardDto.self, forKey: .reward)
     }
 }
 
@@ -95,13 +216,30 @@ struct RewardBoxLedgerResponse: ShkDTO {
     let summary: RewardBoxSummaryDto?
     let credits: [RewardCreditDto]
     let pagination: SimplePaginationDto?
-    enum CodingKeys: String, CodingKey { case status, summary, credits, pagination }
+    // پاداش‌های منتظر پایان مهلت مرجوعی (§28)
+    let early: [EarlyRewardDto]
+    enum CodingKeys: String, CodingKey { case status, summary, credits, pagination, early }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         status = c.lenientString(.status)
         summary = try? c.decodeIfPresent(RewardBoxSummaryDto.self, forKey: .summary)
         credits = c.lossyList(RewardCreditDto.self, .credits) ?? []
         pagination = try? c.decodeIfPresent(SimplePaginationDto.self, forKey: .pagination)
+        early = c.lossyList(EarlyRewardDto.self, .early) ?? []
+    }
+}
+
+/** پاداش دیدگاه زودهنگام: بعد از پایان مهلت مرجوعی سفارش واریز می‌شود */
+struct EarlyRewardDto: ShkDTO {
+    let amount: Int64
+    let releaseAt: String?
+    let product: String?
+    enum CodingKeys: String, CodingKey { case amount, product, releaseAt = "release_at" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        amount = c.lenientInt64(.amount) ?? 0
+        releaseAt = c.lenientString(.releaseAt)
+        product = c.lenientString(.product)
     }
 }
 
@@ -220,12 +358,15 @@ struct CommentRewardDto: ShkDTO {
     // pending / granted / denied / none
     let status: String?
     let reason: String?
-    enum CodingKeys: String, CodingKey { case amount, status, reason }
+    // دیدگاه زودهنگام (§28): تاریخ واریز بعد از پایان مهلت مرجوعی
+    let releaseAt: String?
+    enum CodingKeys: String, CodingKey { case amount, status, reason, releaseAt = "release_at" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         amount = c.lenientInt64(.amount) ?? 0
         status = c.lenientString(.status)
         reason = c.lenientString(.reason)
+        releaseAt = c.lenientString(.releaseAt)
     }
 }
 

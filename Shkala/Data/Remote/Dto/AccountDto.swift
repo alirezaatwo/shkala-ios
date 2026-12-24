@@ -36,6 +36,8 @@ struct AccountSummaryResponse: ShkDTO {
     let partnerStatus: String?
     // false = ثبت درخواست همکاری در تنظیمات خاموش است و «همکار شوید» مخفی می‌شود (نبودن کلید = روشن)
     let partnerRequestOpen: Bool?
+    // موجودی «صندوق پاداش» (§28)؛ nil = پاداش دیدگاه هیچ‌وقت روشن نشده / سرور قدیمی
+    let rewardBoxBalance: Int64?
 
     enum CodingKeys: String, CodingKey {
         case status, level
@@ -46,6 +48,7 @@ struct AccountSummaryResponse: ShkDTO {
         case silverLevel = "silver_level", goldLevel = "gold_level"
         case partnerStatus = "partner_status"
         case partnerRequestOpen = "partner_request_open"
+        case rewardBoxBalance = "reward_box_balance"
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -64,6 +67,7 @@ struct AccountSummaryResponse: ShkDTO {
         goldLevel = c.lenientInt64(.goldLevel)
         partnerStatus = c.lenientString(.partnerStatus)
         partnerRequestOpen = c.lenientBool(.partnerRequestOpen)
+        rewardBoxBalance = c.lenientInt64(.rewardBoxBalance)
     }
 }
 

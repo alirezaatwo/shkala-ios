@@ -161,8 +161,16 @@ struct OrderDetailDto: ShkDTO {
     let sentAtTimestamp: Int64?
     let updatedAtTimestamp: Int64?
     let cancelReason: String?
+    // کد تخفیف سفارش ({ code, amount, … }) - برای «کسر کد تخفیف» فاکتور
+    let discountCode: [String: JSONValue]?
+    // §28: پرداخت از صندوق پاداش، وضعیت دیدگاه کالاها، لینک QR فاکتور (nil = بدون QR) و خریدار
+    let rewardBoxPaid: Int64?
+    let review: OrderReviewDto?
+    let reviewUrl: String?
+    let buyer: OrderBuyerDto?
     enum CodingKeys: String, CodingKey {
-        case id, uuid, description, status, consignments
+        case id, uuid, description, status, consignments, review, buyer
+        case discountCode = "get_discount", rewardBoxPaid = "reward_box_paid", reviewUrl = "review_url"
         case orderGroupUuid = "order_group_uuid", address = "get_address", postTrackingCode = "post_tracking_code"
         case totalBill = "get_total_bill", vaTaxPercent = "va_tax_percent", taxAmount = "tax_amount"
         case sendMethod = "get_send_method", paymentGatewayLabel = "payment_gateway_label", hasReceipt = "has_receipt"
@@ -193,6 +201,72 @@ struct OrderDetailDto: ShkDTO {
         sentAtTimestamp = c.lenientInt64(.sentAtTimestamp)
         updatedAtTimestamp = c.lenientInt64(.updatedAtTimestamp)
         cancelReason = c.lenientString(.cancelReason)
+        discountCode = try? c.decodeIfPresent([String: JSONValue].self, forKey: .discountCode)
+        rewardBoxPaid = c.lenientInt64(.rewardBoxPaid)
+        review = try? c.decodeIfPresent(OrderReviewDto.self, forKey: .review)
+        reviewUrl = c.lenientString(.reviewUrl)
+        buyer = try? c.decodeIfPresent(OrderBuyerDto.self, forKey: .buyer)
+    }
+}
+
+/** صاحب سفارش برای کادر «خریدار» فاکتور (§28) */
+struct OrderBuyerDto: ShkDTO {
+    let name: String?
+    let phone: String?
+    let nationalNumber: String?
+    enum CodingKeys: String, CodingKey { case name, phone, nationalNumber = "national_number" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = c.lenientString(.name)
+        phone = c.lenientString(.phone)
+        nationalNumber = c.lenientString(.nationalNumber)
+    }
+}
+
+/** وضعیت دیدگاه و پاداش کالاهای سفارش (§28)؛ کلید items = شناسه‌ی محصول */
+struct OrderReviewDto: ShkDTO {
+    let items: [String: OrderReviewItemDto]
+    let open: Int
+    let maxReward: Int64
+    // صفحه‌ی خصوصی دیدگاه همین سفارش در سایت (/rv/)
+    let landing: String?
+    // §29: شماره‌ی سفارش برای فرم بومی + کالاهای ارسال‌شده و در مهلت مرجوعی (nil = سرور قدیمی)
+    let order: String?
+    let early: Int
+    let earlyMaxReward: Int64
+    let releaseAt: String?
+    enum CodingKeys: String, CodingKey {
+        case items, open, maxReward = "max_reward", landing, order, early
+        case earlyMaxReward = "early_max_reward", releaseAt = "release_at"
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = (try? c.decodeIfPresent([String: OrderReviewItemDto].self, forKey: .items)) ?? [:]
+        open = c.lenientInt(.open) ?? 0
+        maxReward = c.lenientInt64(.maxReward) ?? 0
+        landing = c.lenientString(.landing)
+        order = c.lenientString(.order)
+        early = c.lenientInt(.early) ?? 0
+        earlyMaxReward = c.lenientInt64(.earlyMaxReward) ?? 0
+        releaseAt = c.lenientString(.releaseAt)
+    }
+}
+
+struct OrderReviewItemDto: ShkDTO {
+    // open / done / expired / waiting
+    let state: String?
+    let reward: SubmittedReviewRewardDto?
+    let maxReward: Int64
+    let early: Bool
+    let earlyReward: Int64
+    enum CodingKeys: String, CodingKey { case state, reward, maxReward = "max_reward", early, earlyReward = "early_reward" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        state = c.lenientString(.state)
+        reward = try? c.decodeIfPresent(SubmittedReviewRewardDto.self, forKey: .reward)
+        maxReward = c.lenientInt64(.maxReward) ?? 0
+        early = c.lenientBool(.early) ?? false
+        earlyReward = c.lenientInt64(.earlyReward) ?? 0
     }
 }
 
@@ -264,6 +338,8 @@ struct OrderConsignmentItemDto: ShkDTO, Identifiable {
     let options: [CartOptionDto]?
     let price: Int64?
     let discount: Int64?
+    // «تخفیف همکاری» یک عدد (بخشی از discount)
+    let partnerDiscount: Int64?
     let fullCountPrice: Int64
     let count: Int
     let reason: String?
@@ -272,6 +348,7 @@ struct OrderConsignmentItemDto: ShkDTO, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, title, price, discount, count, reason, status, product
         case props = "get_props", options = "get_options", fullCountPrice = "get_full_count_price"
+        case partnerDiscount = "partner_discount"
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -281,6 +358,7 @@ struct OrderConsignmentItemDto: ShkDTO, Identifiable {
         options = c.lossyList(CartOptionDto.self, .options)
         price = c.lenientInt64(.price)
         discount = c.lenientInt64(.discount)
+        partnerDiscount = c.lenientInt64(.partnerDiscount)
         fullCountPrice = c.lenientInt64(.fullCountPrice) ?? 0
         count = c.lenientInt(.count) ?? 0
         reason = c.lenientString(.reason)

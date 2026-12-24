@@ -4,10 +4,24 @@ import PhotosUI
 /// معادل validateReviewImage اندروید: فرمت و حجم طبق محدودیت‌های تنظیم‌شده‌ی مدیر (همان قانون سرور)
 func validateReviewImage(_ data: Data, rules: ReviewImageRulesDto? = nil) -> String? {
     let formats = reviewImageFormats(rules)
-    let format = isPngData(data) ? "png" : isJpegData(data) ? "jpg" : isWebpData(data) ? "webp" : ""
+    let format = isPngData(data) ? "png" : isJpegData(data) ? "jpg" : isWebpData(data) ? "webp" : isHeicData(data) ? "heic" : ""
     if !formats.contains(format) { return reviewImageInvalidMessage(rules) }
     if Double(data.count) / 1024 > Double(reviewImageMaxKb(rules)) { return reviewImageInvalidMessage(rules) }
     return nil
+}
+
+/// تفاوت اجباری iOS: HEIC وقتی سرور قبولش دارد همان‌طور فرستاده می‌شه؛ بقیه‌ی نوع‌ها (و HEIC در سرور بدون پشتیبانی) به JPG تبدیل می‌شن
+func prepareReviewImage(_ picked: Data, rules: ReviewImageRulesDto?) -> Data {
+    let heicAllowed = isHeicData(picked) && reviewImageFormats(rules).contains("heic")
+    guard !isPngData(picked) && !isJpegData(picked) && !isWebpData(picked) && !heicAllowed, let image = UIImage(data: picked) else { return picked }
+    var data = picked
+    // تبدیل ممکنه حجم را از اصل عکس بیشتر کنه؛ کیفیت تا رسیدن به سقف حجم پایین میاد
+    for quality in [0.9, 0.75, 0.6] {
+        guard let jpg = image.jpegData(compressionQuality: quality) else { break }
+        data = jpg
+        if jpg.count <= reviewImageMaxKb(rules) * 1024 { break }
+    }
+    return data
 }
 
 /**
@@ -146,10 +160,8 @@ struct WriteReviewSheet: View {
                         ShkToast.shared.show(reviewImageCountMessage(maxCount))
                         break
                     }
-                    guard var data = try? await item.loadTransferable(type: Data.self) else { continue }
-                    if !isPngData(data) && !isJpegData(data) && !isWebpData(data), let image = UIImage(data: data), let jpg = image.jpegData(compressionQuality: 0.9) {
-                        data = jpg
-                    }
+                    guard let picked = try? await item.loadTransferable(type: Data.self) else { continue }
+                    let data = prepareReviewImage(picked, rules: imageRules)
                     if let error = validateReviewImage(data, rules: imageRules) {
                         ShkToast.shared.show(error)
                     } else if !selectedImages.contains(data) {
@@ -221,7 +233,7 @@ struct WriteReviewSheet: View {
 }
 
 /** گزینه‌ی پیشنهاد/عدم پیشنهاد به‌شکل کارت قابل انتخاب */
-private struct SuggestOption: View {
+struct SuggestOption: View {
     let text: String
     let icon: String
     let color: Color
@@ -370,7 +382,7 @@ private struct ReviewRewardBanner: View {
 }
 
 /// برچسب پاداش یک بخش: «+۵٬۰۰۰ تومان» یا تیک‌خورده وقتی گرفته شده
-private struct RewardPartBadge: View {
+struct RewardPartBadge: View {
     let amount: Int64
     let got: Bool
     var prefix: String? = nil
@@ -406,7 +418,7 @@ private struct RewardPartRow: View {
 }
 
 /// شمارنده‌ی طول متن: حداقل برای پاداش پایه و طول «متن کامل»
-private struct ReviewTextMeter: View {
+struct ReviewTextMeter: View {
     let length: Int
     let minLength: Int
     let longLength: Int

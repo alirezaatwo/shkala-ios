@@ -11,8 +11,19 @@ import SwiftUI
 struct MyCommentsScreen: View {
     let onBack: () -> Void
     let onOpenProduct: (String) -> Void
+    let onOpenReview: (_ order: String, _ productId: Int) -> Void
     @Environment(\.shkColors) private var colors
     private let repository = CommentRepository()
+
+    init(
+        onBack: @escaping () -> Void, onOpenProduct: @escaping (String) -> Void,
+        onOpenReview: @escaping (_ order: String, _ productId: Int) -> Void, initialTab: Int = 0
+    ) {
+        self.onOpenReview = onOpenReview
+        self.onBack = onBack
+        self.onOpenProduct = onOpenProduct
+        _tab = State(initialValue: initialTab)
+    }
 
     @State private var searchText = ""
     @State private var comments: [UserCommentDto] = []
@@ -24,7 +35,7 @@ struct MyCommentsScreen: View {
     @State private var overview: ReviewRewardsResponse? = nil
     @State private var overviewLoading = true
     // ۰ منتظر دیدگاه (پیش‌فرض مثل سایت)، ۱ دیدگاه‌های من، ۲ صندوق پاداش
-    @State private var tab = 0
+    @State private var tab: Int
     private var rewardsVisible: Bool { overview?.visible == true }
     private var currentTab: Int { rewardsVisible ? tab : 1 }
 
@@ -71,7 +82,7 @@ struct MyCommentsScreen: View {
                     onRefresh: {
                         if case .success(let data) = await rewardRepository.getOverview() { overview = data }
                     },
-                    onOpenProduct: onOpenProduct
+                    onOpenReview: onOpenReview
                 )
             } else if currentTab == 2 {
                 RewardBoxTab(repository: rewardRepository, onOpenProduct: onOpenProduct)
@@ -84,6 +95,13 @@ struct MyCommentsScreen: View {
         .task {
             if case .success(let data) = await rewardRepository.getOverview() { overview = data }
             overviewLoading = false
+        }
+        // صفحه‌ی زیرین در iOS زنده می‌ماند: بعد از ثبت دیدگاه، فهرست‌ها دوباره گرفته می‌شوند (اندروید صفحه را از نو می‌سازد)
+        .onReceive(NotificationCenter.default.publisher(for: .shkOrderReviewSent)) { _ in
+            Task {
+                if case .success(let data) = await rewardRepository.getOverview() { overview = data }
+                await refresh()
+            }
         }
         .task(id: searchText) {
             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -188,8 +206,10 @@ private struct CommentCard: View {
                 let label = r.status == "pending" ? "در انتظار تأیید" : (r.status == "granted" ? "واریز شد" : "بدون پاداش")
                 let withAmount = r.amount > 0 && (r.status == "pending" || r.status == "granted")
                 Spacer().frame(height: 10)
+                // دیدگاه زودهنگام: واریز بعد از پایان مهلت مرجوعی
+                let release = r.releaseAt.flatMap { $0.isBlankShk ? nil : "، واریز بعد از \($0.toPersianDigits())" } ?? ""
                 RewardChip(
-                    text: withAmount ? "\(label): \(formatTomanFa(r.amount)) تومان" : label,
+                    text: (withAmount ? "\(label): \(formatTomanFa(r.amount)) تومان" : label) + release,
                     muted: r.status != "pending" && r.status != "granted"
                 )
             }

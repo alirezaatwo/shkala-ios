@@ -108,7 +108,7 @@ struct CategoryProductsScreen: View {
             VStack {
                 Spacer()
                 if hasDynamicFilters && !showFilterSidebar {
-                    DynamicFiltersFab(activeCount: state.sortFilter.dynamicFilters.count) { withAnimation(.easeInOut(duration: 0.25)) { showFilterSidebar = true } }
+                    DynamicFiltersFab(activeCount: state.sortFilter.dynamicFilters.values.reduce(0) { $0 + $1.count }) { withAnimation(.easeInOut(duration: 0.25)) { showFilterSidebar = true } }
                         .padding(.bottom, 20)
                         .transition(.opacity.combined(with: .scale(scale: 0.8)))
                 }
@@ -646,7 +646,7 @@ private struct CategorySpecificFiltersSidebar: View {
     let onChange: (ProductSortFilter) -> Void
     let onClose: () -> Void
     @Environment(\.shkColors) private var colors
-    @State private var selectedValues: [String: String]
+    @State private var selectedValues: [String: [String]]
 
     init(availableFilters: [DynamicFilterDto], current: ProductSortFilter, onChange: @escaping (ProductSortFilter) -> Void, onClose: @escaping () -> Void) {
         self.availableFilters = availableFilters
@@ -663,12 +663,10 @@ private struct CategorySpecificFiltersSidebar: View {
     }
 
     private func toggleValue(_ filterTitle: String, _ value: String) {
-        if selectedValues[filterTitle] == value {
-            // زدن دوباره‌ی همون گزینه = پاک کردن انتخاب این فیلتر
-            selectedValues.removeValue(forKey: filterTitle)
-        } else {
-            selectedValues[filterTitle] = value
-        }
+        // چندانتخابی مثل سایت: زدن دوباره‌ی همون گزینه فقط تیک خودش رو برمی‌داره
+        var values = selectedValues[filterTitle] ?? []
+        if let i = values.firstIndex(of: value) { values.remove(at: i) } else { values.append(value) }
+        selectedValues[filterTitle] = values.isEmpty ? nil : values
         applyLive()
     }
 
@@ -680,18 +678,28 @@ private struct CategorySpecificFiltersSidebar: View {
             ScrollView {
                 VStack(spacing: 10) {
                     ForEach(availableFilters) { filter in
-                        let hasSelection = selectedValues[filter.title] != nil
+                        let selected = selectedValues[filter.title] ?? []
+                        // انتخاب‌شده‌ها بالای لیست، زیرشان خط‌چین و بعد بقیه (مثل ستون فیلتر سایت)
+                        let ticked = filter.values.filter { selected.contains($0) }
+                        let ordered = ticked + filter.values.filter { !selected.contains($0) }
                         SiteCard(contentPadding: .all(12)) {
                             SiteSectionTitle(filter.title) {
-                                // گروهی که مقدار انتخاب‌شده داره، تیک قرمز کنار عنوانش می‌گیره
-                                if hasSelection {
-                                    RemixIcon(RemixIcons.CheckboxCircleFill, tint: colors.primary, size: 16)
+                                // تعداد گزینه‌های انتخاب‌شده‌ی این بخش کنار عنوان
+                                if !selected.isEmpty {
+                                    Text(selected.count.toPersianDigits())
+                                        .shkFont(11, .bold, lineHeight: 14)
+                                        .foregroundColor(colors.onPrimary)
+                                        .padding(.horizontal, 5)
+                                        .frame(minWidth: 20, minHeight: 20)
+                                        .background(Capsule().fill(colors.primary))
                                 }
                             }
                             .padding(.bottom, 6)
-                            ForEach(filter.values, id: \.self) { value in
-                                // فاز ۲۷: انتخابِ هر گروه در واقع تک‌گزینه‌ایه (دقیقاً مثل خود سایت)
-                                let isSelected = selectedValues[filter.title] == value
+                            ForEach(ordered, id: \.self) { value in
+                                if !ticked.isEmpty && ordered.count > ticked.count && value == ordered[ticked.count] {
+                                    SiteDashedDivider().padding(.vertical, 6)
+                                }
+                                let isSelected = selected.contains(value)
                                 Button { toggleValue(filter.title, value) } label: {
                                     HStack(spacing: 0) {
                                         SiteFilterCheckMark(checked: isSelected)
@@ -749,5 +757,30 @@ private struct LoadMoreIndicator: View {
         MaterialSpinner(color: colors.primary, lineWidth: 2.5, size: 28)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
+    }
+}
+
+/// فقط عکس‌برداری CI (filters): سایدبار فیلتر چندانتخابی با داده‌ی نمونه
+struct ScreenshotFiltersHost: View {
+    @Environment(\.shkColors) private var colors
+    private static let filters: [DynamicFilterDto] = {
+        let json = """
+        [{"id":1,"title":"رنگ","values":["سفید","مشکی","خاکستری","آبی"]},{"id":2,"title":"کیفیت تصویر","values":["۲ مگاپیکسل","۴ مگاپیکسل","۵ مگاپیکسل"]}]
+        """
+        return (try? ShkJSON.decoder.decode([DynamicFilterDto].self, from: Data(json.utf8))) ?? []
+    }()
+
+    var body: some View {
+        HStack(spacing: 0) {
+            CategorySpecificFiltersSidebar(
+                availableFilters: Self.filters,
+                current: ProductSortFilter(dynamicFilters: ["رنگ": ["خاکستری", "مشکی"]]),
+                onChange: { _ in },
+                onClose: {}
+            )
+            Spacer(minLength: 0)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .background(colors.surfaceVariant.ignoresSafeArea())
     }
 }

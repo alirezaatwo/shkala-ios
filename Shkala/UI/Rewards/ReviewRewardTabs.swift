@@ -35,7 +35,7 @@ private struct RewardStatCard: View {
 struct AwaitingReviewsTab: View {
     let overview: ReviewRewardsResponse?
     let onRefresh: () async -> Void
-    let onOpenProduct: (String) -> Void
+    let onOpenReview: (_ order: String, _ productId: Int) -> Void
 
     var body: some View {
         let summary = overview?.summary ?? RewardBoxSummaryDto()
@@ -69,13 +69,9 @@ struct AwaitingReviewsTab: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// در اپ: صفحه‌ی کالا (فرم دیدگاه پاداش‌دار همان‌جاست)؛ اگر کالا آدرس نداشت، صفحه‌ی دیدگاه سفارش در مرورگر
+    /// فرم بومی دیدگاه همین کالا (§29)
     private func write(_ row: AwaitingReviewDto) {
-        if let slug = row.product?.slug, !slug.isBlankShk {
-            onOpenProduct(slug)
-        } else if let landing = row.landing, let url = URL(string: landing) {
-            UIApplication.shared.open(url)
-        }
+        if let order = row.order, !order.isBlankShk, let id = row.product?.id, id > 0 { onOpenReview(order, id) }
     }
 }
 
@@ -103,6 +99,7 @@ private struct AwaitingRow: View {
                     Text(meta)
                         .shkFont(11, lineHeight: 18)
                         .foregroundColor(colors.onSurfaceVariant)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -124,6 +121,7 @@ private struct AwaitingRow: View {
     private var meta: String {
         var s = "سفارش \((row.order ?? "").toPersianDigits())"
         if let d = row.deadline, !d.isBlankShk { s += " · مهلت پاداش تا \(d.toPersianDigits())" }
+        if row.early, let r = row.releaseAt, !r.isBlankShk { s += " · واریز پاداش بعد از پایان مهلت مرجوعی (\(r.toPersianDigits()))" }
         return s
     }
 }
@@ -138,6 +136,7 @@ struct RewardBoxTab: View {
 
     @State private var summary: RewardBoxSummaryDto? = nil
     @State private var credits: [RewardCreditDto] = []
+    @State private var early: [EarlyRewardDto] = []
     @State private var page = 1
     @State private var lastPage = 1
     @State private var loading = true
@@ -149,6 +148,7 @@ struct RewardBoxTab: View {
         case .success(let data):
             summary = data.summary ?? summary
             credits = p == 1 ? data.credits : credits + data.credits
+            if p == 1 { early = data.early }
             page = data.pagination?.currentPage ?? p
             lastPage = data.pagination?.lastPage ?? p
             error = nil
@@ -202,6 +202,7 @@ struct RewardBoxTab: View {
                     }
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(rewardGoldSoft(isDark)))
+                    ForEach(Array(early.enumerated()), id: \.offset) { _, e in EarlyRewardNotice(reward: e) }
                 }
                 if credits.isEmpty {
                     SiteEmptyState(icon: RemixIcons.CopperCoinLine, title: "هنوز پاداشی به صندوق شما واریز نشده است.", subtitle: nil)
@@ -304,5 +305,32 @@ private struct CreditCard: View {
                 SiteStatusChip(text: status.0, color: status.1)
             }
         }
+    }
+}
+
+/** پاداش دیدگاه زودهنگام که بعد از پایان مهلت مرجوعی سفارش واریز می‌شود (سایت: .rr-early) */
+private struct EarlyRewardNotice: View {
+    let reward: EarlyRewardDto
+    @Environment(\.shkColors) private var colors
+
+    private var text: String {
+        let product = reward.product.flatMap { $0.isBlankShk ? nil : " «\($0)»" } ?? ""
+        let date = reward.releaseAt.flatMap { $0.isBlankShk ? nil : " (\($0.toPersianDigits()))" } ?? ""
+        return "\(formatTomanFa(reward.amount)) تومان پاداش دیدگاه\(product)، بعد از پایان مهلت مرجوعی سفارش\(date) و تأیید دیدگاه واریز می‌شود."
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            RemixIcon(RemixIcons.TimeLine, tint: RewardCoin, size: 18)
+            Spacer().frame(width: 8)
+            Text(text)
+                .shkFont(13, lineHeight: 24)
+                .foregroundColor(colors.onSurface)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(RewardCoin.opacity(0.12)))
     }
 }

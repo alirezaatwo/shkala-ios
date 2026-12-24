@@ -18,8 +18,9 @@ struct ProductSortFilter: Equatable {
     var sort: ProductSortOption = .DEFAULT
     var onlyAvailable: Bool = false
     var onlyDiscounted: Bool = false
-    // فیلترهای اختصاصیِ انتخاب‌شده - کلید = عنوان دقیق فیلتر، مقدار = مقدار انتخاب‌شده
-    var dynamicFilters: [String: String] = [:]
+    // فیلترهای اختصاصیِ انتخاب‌شده - کلید = عنوان دقیق فیلتر، مقدار = مقدارهای انتخاب‌شده.
+    // مثل سایت چندانتخابی است: مقدارهای یک بخش «یا»، بخش‌ها با هم «و»
+    var dynamicFilters: [String: [String]] = [:]
 }
 
 /// معادل CatalogRepository اپ اندروید (data/CatalogRepository.kt) - همان پیام‌های خطا.
@@ -98,10 +99,12 @@ final class CatalogRepository {
         random: Bool = false
     ) async -> ApiResult<ProductsPage> {
         do {
-            // فاز ۲۶ (اصلاحیه): دقیقاً همون فرمتی که خودِ اسکریپت انتظار داره - filters[عنوان فیلتر]=مقدار
+            // فاز ۲۶ (اصلاحیه): دقیقاً همون فرمتی که خودِ اسکریپت انتظار داره - filters[عنوان فیلتر][0]=الف&filters[عنوان فیلتر][1]=ب
             var dynamic: [String: String] = [:]
-            for (title, value) in sortFilter.dynamicFilters where !value.isBlankShk {
-                dynamic["filters[\(title)]"] = value
+            for (title, values) in sortFilter.dynamicFilters {
+                for (i, value) in values.filter({ !$0.isBlankShk }).enumerated() {
+                    dynamic["filters[\(title)][\(i)]"] = value
+                }
             }
             let sort = sortFilter.sort
             let response = try await ApiService.getProducts(
@@ -118,6 +121,8 @@ final class CatalogRepository {
                 available: sortFilter.onlyAvailable ? 1 : nil,
                 discount: sortFilter.onlyDiscounted ? 1 : nil,
                 random: random ? 1 : nil,
+                // §28: گزینه‌های دیگرِ بخش انتخاب‌دار هم در پاسخ بمانند (مثل سایت)
+                facets: dynamic.isEmpty ? nil : "multi",
                 dynamicFilters: dynamic
             )
             if response.isSuccessful, let body = response.body {

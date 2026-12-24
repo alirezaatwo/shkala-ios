@@ -42,6 +42,8 @@ enum AppRoute: Hashable {
     // سفارش‌های من
     case ordersList
     case orderDetail(id: Int)
+    // فرم بومی دیدگاه سفارش (§29)؛ productId = فقط همان کالا، nil = همه‌ی کالاهای سفارش
+    case orderReview(uuid: String, productId: Int?)
     // مرحله‌ی ۵: منوهای «حساب من»
     case wallet
     case walletCharge
@@ -61,6 +63,8 @@ enum AppRoute: Hashable {
     case ticketDetail(id: Int)
     case favoritesList
     case myCommentsList
+    // زبانه‌ی «صندوق پاداش» همان صفحه
+    case rewardBox
     case recentlyViewed
     case activeSessions
     case editProfile
@@ -105,6 +109,7 @@ enum AppRoute: Hashable {
         case .orderResult: return "نتیجه‌ی سفارش"
         case .ordersList: return "سفارش‌های من"
         case .orderDetail: return "جزئیات سفارش"
+        case .orderReview: return "ثبت دیدگاه سفارش"
         case .wallet: return "کیف پول"
         case .walletCharge: return "شارژ کیف پول"
         case .walletChargeWebView: return "پرداخت"
@@ -122,6 +127,7 @@ enum AppRoute: Hashable {
         case .ticketDetail: return "تیکت"
         case .favoritesList: return "علاقه‌مندی‌های من"
         case .myCommentsList: return "دیدگاه‌های من"
+        case .rewardBox: return "صندوق پاداش"
         case .recentlyViewed: return "بازدیدهای اخیر"
         case .activeSessions: return "نشست‌های فعال"
         case .editProfile: return "ویرایش حساب کاربری"
@@ -529,7 +535,8 @@ struct AppRoot: View {
             onEditProfileClick: { navigator.navigate(.editProfile) },
             onAddressesClick: { navigator.navigate(.addresses) },
             onCompareClick: { navigator.navigate(.compare) },
-            onPartnerClick: { isPartner in navigator.navigate(isPartner ? .partnerCommissions : .partnerRequest) }
+            onPartnerClick: { isPartner in navigator.navigate(isPartner ? .partnerCommissions : .partnerRequest) },
+            onRewardBoxClick: { navigator.navigate(.rewardBox) }
         ))
         .id(accountEpoch)
     }
@@ -613,7 +620,15 @@ struct AppRoot: View {
             OrderDetailScreen(
                 orderId: orderId,
                 onBack: { navigator.popBackStack() },
-                onProductClick: { slug in navigator.navigate(.productDetail(slug: slug)) }
+                onProductClick: { slug in navigator.navigate(.productDetail(slug: slug)) },
+                onOpenReview: { order, id in navigator.navigate(.orderReview(uuid: order, productId: id)) }
+            )
+        case .orderReview(let uuid, let productId):
+            OrderReviewScreen(
+                orderUuid: uuid,
+                initialProductId: productId,
+                onBack: { navigator.popBackStack() },
+                onOpenRewardBox: { navigator.navigate(.rewardBox) }
             )
         case .categoryProducts(let slug, let title):
             let isDiscountPage = slug == AppRoute.DISCOUNT_PRODUCTS_SLUG
@@ -679,7 +694,15 @@ struct AppRoot: View {
         case .myCommentsList:
             MyCommentsScreen(
                 onBack: { navigator.popBackStack() },
-                onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) }
+                onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) },
+                onOpenReview: { order, id in navigator.navigate(.orderReview(uuid: order, productId: id)) }
+            )
+        case .rewardBox:
+            MyCommentsScreen(
+                onBack: { navigator.popBackStack() },
+                onOpenProduct: { slug in navigator.navigate(.productDetail(slug: slug)) },
+                onOpenReview: { order, id in navigator.navigate(.orderReview(uuid: order, productId: id)) },
+                initialTab: 2
             )
         case .recentlyViewed:
             RecentlyViewedScreen(

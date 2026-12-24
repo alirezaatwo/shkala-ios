@@ -22,6 +22,8 @@ struct AccountActions {
     var onCompareClick: () -> Void = {}
     // «همکار شوید» / «پورسانت همکاری» (true یعنی کاربر همکار است)
     var onPartnerClick: (Bool) -> Void = { _ in }
+    // «صندوق پاداش»: دیدگاه‌ها و پاداش، زبانه‌ی صندوق
+    var onRewardBoxClick: () -> Void = {}
 }
 
 struct AccountScreen: View {
@@ -137,7 +139,12 @@ private struct ProfileScreen: View {
                         MenuGroup(title: "سفارش‌ها و امور مالی") {
                             AccountMenuRow(icon: RemixIcons.ShoppingBag3Line, title: "سفارش‌های من", onClick: actions.onOrdersClick, totalCount: summary?.totalOrders, unreadCount: unreadOrdersCount)
                             MenuDivider()
-                            AccountMenuRow(icon: RemixIcons.Wallet3Line, title: "کیف پول", onClick: actions.onWalletClick)
+                            AccountMenuRow(icon: RemixIcons.Wallet3Line, title: "کیف پول", onClick: actions.onWalletClick, tag: "شارژ کنید")
+                            // موجودی «صندوق پاداش» زیر کیف پول (مثل سایدبار پنل کاربر سایت؛ فقط بعد از روشن شدن پاداش دیدگاه)
+                            if let balance = summary?.rewardBoxBalance {
+                                MenuDivider()
+                                AccountMenuRow(icon: RemixIcons.CopperCoinLine, title: "صندوق پاداش", onClick: actions.onRewardBoxClick, value: "\(formatTomanFa(balance)) تومان")
+                            }
                             MenuDivider()
                             AccountMenuRow(icon: RemixIcons.ExchangeDollarLine, title: "تراکنش‌های من", onClick: actions.onTransactionsClick)
                             MenuDivider()
@@ -462,7 +469,15 @@ private struct AccountMenuRow: View {
     let onClick: () -> Void
     var totalCount: Int? = nil
     var unreadCount: Int? = nil
+    // تگ آبی «+ …» چسبیده به عنوان
+    var tag: String? = nil
+    // مقدار انتهای ردیف (مثل موجودی)
+    var value: String? = nil
     @Environment(\.shkColors) private var colors
+    @Environment(\.shkIsDark) private var isDark
+
+    // رنگ تگ «+ شارژ کنید» (سایت: .wo-tag روشن #0062ff، تیره #9cc1ff)
+    private var chargeTagColor: Color { isDark ? Color(argb: 0xFF9CC1FF) : Color(argb: 0xFF0062FF) }
 
     var body: some View {
         let primary = colors.primary
@@ -474,10 +489,26 @@ private struct AccountMenuRow: View {
                 }
                 .frame(width: 36, height: 36)
                 Spacer().frame(width: 12)
-                Text(title)
-                    .shkFont(13, .medium)
-                    .foregroundColor(colors.onSurface)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 0) {
+                    Text(title)
+                        .shkFont(13, .medium)
+                        .foregroundColor(colors.onSurface)
+                    if let tag {
+                        Spacer().frame(width: 8)
+                        HStack(spacing: 2) {
+                            RemixIcon(RemixIcons.AddLine, tint: chargeTagColor, size: 12)
+                            Text(tag).shkFont(11, .medium, lineHeight: 16).foregroundColor(chargeTagColor)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(chargeTagColor.opacity(0.1)))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let value {
+                    Text(value).shkFont(12, .bold).foregroundColor(colors.onSurface).lineLimit(1)
+                    Spacer().frame(width: 6)
+                }
 
                 // تعداد کل: تگ خنثی / تعداد خوانده‌نشده: تگ سبز
                 if let totalCount {

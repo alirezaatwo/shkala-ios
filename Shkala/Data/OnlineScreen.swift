@@ -55,6 +55,7 @@ enum OnlineScreen {
         "ticket-detail": "تیکت پشتیبانی",
         "favorites-list": "علاقه‌مندی‌ها",
         "my-comments-list": "دیدگاه‌های من",
+        "reward-box": "صندوق پاداش",
         "recently-viewed": "بازدیدهای اخیر",
         "in-carts-now": "محصولات داخل سبد دیگران",
         "active-sessions": "دستگاه‌های فعال",
@@ -100,6 +101,7 @@ enum OnlineScreen {
         case .orderDetail(let id): return ["id": String(id)]
         case .ticketDetail(let id): return ["id": String(id)]
         case .prefactorDetail(let uuid), .prefactorAddresses(let uuid): return ["uuid": uuid]
+        case .orderReview(let uuid, _): return ["uuid": uuid]
         default: return [:]
         }
     }
@@ -252,6 +254,7 @@ enum OnlineScreen {
         case .orderResult: return "order-result"
         case .ordersList: return "orders-list"
         case .orderDetail: return "order-detail"
+        case .orderReview: return "order-review"
         case .wallet: return "wallet"
         case .walletCharge: return "wallet-charge"
         case .walletChargeWebView: return "wallet-charge-webview"
@@ -269,6 +272,7 @@ enum OnlineScreen {
         case .ticketDetail: return "ticket-detail"
         case .favoritesList: return "favorites-list"
         case .myCommentsList: return "my-comments-list"
+        case .rewardBox: return "reward-box"
         case .recentlyViewed: return "recently-viewed"
         case .activeSessions: return "active-sessions"
         case .editProfile: return "edit-profile"

@@ -64,7 +64,7 @@ let DefaultQuestionSort = "qlatest"
 
 /** فرمت‌های مجاز تصویر دیدگاه (§25 image_rules؛ نبود = jpg/png مثل قبل) */
 func reviewImageFormats(_ rules: ReviewImageRulesDto?) -> [String] {
-    let f = (rules?.formats ?? []).filter { ["jpg", "png", "webp"].contains($0) }
+    let f = (rules?.formats ?? []).filter { !$0.isBlankShk }
     return f.isEmpty ? ["jpg", "png"] : f
 }
 

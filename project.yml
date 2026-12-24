@@ -15,8 +15,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "3.20"
-    CURRENT_PROJECT_VERSION: "41"
+    MARKETING_VERSION: "3.22"
+    CURRENT_PROJECT_VERSION: "43"
 targets:
   Shkala:
     type: application
