@@ -38,6 +38,26 @@ struct ReviewRewardRepository {
         }
     }
 
+    /// کالاهایی که کاربر همین متن را برای کالای دیگری هم نوشته (§30).
+    /// خطای شبکه / سرور قدیمی = خالی: ارسال دیدگاه هیچ‌وقت به‌خاطر این هشدار متوقف نمی‌شود.
+    func findDuplicateTexts(_ items: [(Int, String)], orderForm: Bool) async -> Set<Int> {
+        let body = ReviewTextCheckRequest(items: items.map { .init(productId: $0.0, content: $0.1) }, orderForm: orderForm ? 1 : 0)
+        return await withTaskGroup(of: Set<Int>.self) { group in
+            group.addTask {
+                guard let r = try? await ApiService.checkReviewText(body), r.isSuccessful else { return [] }
+                return Set((r.body?.items ?? []).filter { $0.warning == "duplicate" }.map { $0.productId })
+            }
+            // سقف انتظار ۸ ثانیه
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                return []
+            }
+            let first = await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
+    }
+
     /// ریز واریز و برداشت صندوق (صفحه‌بندی ۲۰تایی)
     func getBox(page: Int = 1) async -> ApiResult<RewardBoxLedgerResponse> {
         do {

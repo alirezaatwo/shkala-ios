@@ -108,6 +108,11 @@ struct ProductReviewsRepository {
         await ReviewRewardRepository().getProductReward(slug)
     }
 
+    /** §30: کاربر همین متن را برای کالای دیگری هم نوشته؟ */
+    func isDuplicateReviewText(productId: Int, content: String) async -> Bool {
+        await !ReviewRewardRepository().findDuplicateTexts([(productId, content)], orderForm: false).isEmpty
+    }
+
     func submitComment(
         slug: String, content: String, rating: Int, suggestion: Bool?,
         strengths: [String], weakness: [String], images: [Data]?
