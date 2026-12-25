@@ -352,35 +352,48 @@ private struct AppBuilderPopupDialog: View {
         // عرض: عرض تنظیم‌شده (پیکسل سایت = pt) ولی هیچ‌وقت بیشتر از ۹۲٪ صفحه
         let width = min(CGFloat(dto.width ?? (layout == "split" ? 820 : 560)), screen.width * 0.92)
         let maxHeight = screen.height * 0.85
-        // مثل سایت: پاپ‌آپ باریک (تا ۵۶۰) = تصویر بالای محتوا (یا پنهان)، پهن‌تر = کنار هم
-        let stacked = width <= 560
+        // مثل سایت: پاپ‌آپ باریک (تا ۵۶۰) = تصویر بالای محتوا (یا پنهان)، پهن‌تر = کنار هم؛
+        // arrange: top = همیشه بالا، side = همیشه کنار هم (حتی در گوشی)
+        let arrange = dto.arrange ?? "auto"
+        let narrow = width <= 560
+        let stacked = arrange == "top" || (narrow && arrange != "side")
+        // تصویر بالای محتوا: کامل (top / wide) یا بریده تا ۳۴٪ ارتفاع صفحه (auto)
+        let wholeImage = arrange == "top" || arrange == "wide"
+        // سهم عرض تصویر کناری
+        let sideShare: CGFloat = arrange == "wide" ? 0.55 : 0.46
         let image = layout == "split" ? popup.imageUrl : nil
         let link = dto.link.flatMap { $0.isBlankShk ? nil : $0 }
         let imageOnStart = dto.imageSide != "end"
-        let bodyPad = stacked ? pad * 0.75 : pad
+        let bodyPad: CGFloat = !narrow ? pad : (stacked ? pad * 0.75 : pad * 0.5)
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
         Group {
             if let image, !stacked {
                 // تصویر کناری هم‌قد محتوا (مثل سایت)؛ قد محتوا بعد از اندازه‌گیری خوانده می‌شه
-                let imageHeight = max(bodyHeight, 160)
+                // عکس افقی: حداقل به قد طبیعی خودش
+                let ratio = min(max(popup.aspectRatio, 0.2), 5)
+                let minHeight: CGFloat = arrange == "wide" ? min(width * sideShare / ratio, maxHeight) : 160
+                let whole = arrange == "side"
+                let imageHeight = whole ? min((width * sideShare - 10) / ratio, maxHeight) : max(bodyHeight, minHeight)
                 HStack(spacing: 0) {
-                    if imageOnStart { sideImage(image, width: width * 0.46, height: imageHeight, link: link) }
+                    if imageOnStart { sideImage(image, width: width * sideShare, height: imageHeight, link: link, whole: whole, edge: .leading, radius: radius) }
                     ScrollView {
                         blocksColumn(dto: dto, colors: colors, pad: bodyPad)
                             .background(GeometryReader { g in Color.clear.preference(key: PopupBodyHeightKey.self, value: g.size.height) })
                     }
                     .frame(maxHeight: min(max(bodyHeight, 1), maxHeight))
-                    if !imageOnStart { sideImage(image, width: width * 0.46, height: imageHeight, link: link) }
+                    if !imageOnStart { sideImage(image, width: width * sideShare, height: imageHeight, link: link, whole: whole, edge: .trailing, radius: radius) }
                 }
                 .onPreferenceChange(PopupBodyHeightKey.self) { bodyHeight = $0 }
-                .frame(maxHeight: maxHeight)
+                // قد کادر = قد محتوا یا عکس (frame(maxHeight:) کادر را تا سقف می‌کشید)
+                .frame(height: min(max(bodyHeight, imageHeight), maxHeight))
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
                         if let image, dto.imageMobile != "hide" {
-                            let ratio = min(max(popup.aspectRatio, 0.4), 3)
-                            let imageHeight = min(width / ratio, screen.height * 0.34)
+                            let imageHeight: CGFloat = wholeImage
+                                ? width / min(max(popup.aspectRatio, 0.2), 5)
+                                : min(width / min(max(popup.aspectRatio, 0.4), 3), screen.height * 0.34)
                             RemoteImage(image, contentScale: .crop)
                                 .frame(width: width, height: imageHeight)
                                 .clipped()
@@ -402,10 +415,12 @@ private struct AppBuilderPopupDialog: View {
         .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
     }
 
-    private func sideImage(_ url: String, width: CGFloat, height: CGFloat, link: String?) -> some View {
-        RemoteImage(url, contentScale: .crop)
-            .frame(width: width, height: height)
-            .clipped()
+    /// whole (side، ستون باریک گوشی): عکس کامل و بدون برش وسط ارتفاع، با ۱۰ فاصله از لبه
+    private func sideImage(_ url: String, width: CGFloat, height: CGFloat, link: String?, whole: Bool, edge: Edge.Set, radius: CGFloat) -> some View {
+        RemoteImage(url, contentScale: whole ? .fit : .crop)
+            .frame(width: whole ? width - 10 : width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: whole ? radius * 0.6 : 0, style: .continuous))
+            .padding(edge, whole ? 10 : 0)
             .contentShape(Rectangle())
             .onTapGesture { if let link { onOpenLink(link) } }
     }
@@ -481,7 +496,7 @@ private struct PopupBlocks: View {
             case "coupon":
                 if let code = block.code, !code.isBlankShk { PopupCoupon(block: block, code: code, colors: colors) }
             case "countdown":
-                PopupCountdown(block: block, colors: colors)
+                PopupCountdown(block: block, colors: colors, compact: dto.arrange == "side" && dto.layout == "split")
             case "newsletter":
                 PopupNewsletter(block: block, colors: colors)
             case "form":
@@ -600,6 +615,8 @@ private struct PopupCoupon: View {
 private struct PopupCountdown: View {
     let block: AppPopupBlockDto
     let colors: PopupColors
+    /// ستون باریک (side): خانه‌های کوچک‌تر تا در عرض جا بشه
+    let compact: Bool
     @State private var now: Int64 = Int64(Date().timeIntervalSince1970)
 
     var body: some View {
@@ -615,11 +632,11 @@ private struct PopupCountdown: View {
                         Text(label).shkFont(13, .normal).foregroundColor(colors.muted).padding(.bottom, 6)
                     }
                     // مثل سایت: روز، ساعت، دقیقه، ثانیه از چپ به راست
-                    HStack(spacing: 8) {
-                        if days > 0 { CountdownCell(value: String(days).toPersianDigits(), label: "روز", colors: colors) }
-                        CountdownCell(value: two(hours), label: "ساعت", colors: colors)
-                        CountdownCell(value: two(minutes), label: "دقیقه", colors: colors)
-                        CountdownCell(value: two(seconds), label: "ثانیه", colors: colors)
+                    HStack(spacing: compact ? 4 : 8) {
+                        if days > 0 { CountdownCell(value: String(days).toPersianDigits(), label: "روز", colors: colors, compact: compact) }
+                        CountdownCell(value: two(hours), label: "ساعت", colors: colors, compact: compact)
+                        CountdownCell(value: two(minutes), label: "دقیقه", colors: colors, compact: compact)
+                        CountdownCell(value: two(seconds), label: "ثانیه", colors: colors, compact: compact)
                     }
                     .environment(\.layoutDirection, .leftToRight)
                 }
@@ -645,15 +662,16 @@ private struct CountdownCell: View {
     let value: String
     let label: String
     let colors: PopupColors
+    let compact: Bool
     var body: some View {
         VStack(spacing: 0) {
-            Text(value).shkFont(20, .bold).foregroundColor(colors.accent)
-            Text(label).shkFont(11, .normal).foregroundColor(colors.muted)
+            Text(value).shkFont(compact ? 16 : 20, .bold).foregroundColor(colors.accent)
+            Text(label).shkFont(compact ? 10 : 11, .normal).foregroundColor(colors.muted)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, compact ? 1 : 4)
         .padding(.vertical, 6)
-        .frame(minWidth: 58)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(colors.field))
+        .frame(minWidth: compact ? 34 : 58)
+        .background(RoundedRectangle(cornerRadius: compact ? 8 : 12, style: .continuous).fill(colors.field))
     }
 }
 
@@ -987,5 +1005,59 @@ private struct PopupCheckRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// ------------------------------------------------------------------ فقط عکس‌برداری CI
+
+/// پاپ‌آپ با داده و عکس نمونه (popup:v-image / v-split / h-image / h-top / h-wide / h-side / legacy)
+struct ScreenshotPopupHost: View {
+    let mode: String
+    @State private var popup: ReadyPopup? = nil
+
+    var body: some View {
+        ZStack {
+            Color(argb: 0xFF8C96AA).ignoresSafeArea()
+            if let popup {
+                PopupOverlay(onDismiss: {}) {
+                    if popup.dto.layout == "image" {
+                        AppImagePopupDialog(popup: popup, onDismiss: {}, onOpenLink: { _ in })
+                    } else {
+                        AppBuilderPopupDialog(popup: popup, onDismiss: {}, onOpenLink: { _ in })
+                    }
+                }
+            }
+        }
+        .task { popup = Self.sample(mode) }
+    }
+
+    private static func sample(_ mode: String) -> ReadyPopup? {
+        let vertical = mode == "v-image" || mode == "v-split"
+        let size = vertical ? CGSize(width: 800, height: 1000) : mode == "h-side" ? CGSize(width: 800, height: 600) : CGSize(width: 1200, height: 675)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        // کادر سفید لبه‌ی عکس: برش خوردن عکس در عکس‌برداری دیده بشه
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(red: 0.23, green: 0.44, blue: 0.85, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor.white.setStroke()
+            let frame = UIBezierPath(rect: CGRect(origin: .zero, size: size).insetBy(dx: 24, dy: 24))
+            frame.lineWidth = 16
+            frame.stroke()
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shk-popup-\(mode).png")
+        guard let png = image.pngData(), (try? png.write(to: file)) != nil else { return nil }
+        let arrange = ["v-split": "top", "h-top": "top", "h-wide": "wide", "h-side": "side"][mode] ?? "auto"
+        let layout = mode.hasSuffix("image") ? "image" : "split"
+        let ends = nowMs() / 1000 + 2 * 86400 + 4000
+        let json = """
+        {"id":"sample","layout":"\(layout)","orientation":"\(vertical ? "vertical" : "horizontal")","arrange":"\(arrange)","width":820,"theme_color":"#e60012",
+         "blocks":[{"type":"heading","key":"a","text":"جشنواره‌ی زمستانی","size":20},
+                   {"type":"text","key":"b","text":"تا ۳۰٪ تخفیف روی دوربین‌های مداربسته","size":14},
+                   {"type":"countdown","key":"c","ends_ts":\(ends),"label":"زمان باقی‌مانده"},
+                   {"type":"button","key":"d","text":"مشاهده","variant":"fill","full":true}]}
+        """
+        guard let dto = try? JSONDecoder().decode(AppPopupDto.self, from: Data(json.utf8)) else { return nil }
+        return ReadyPopup(dto: dto, id: "sample", imageUrl: file.absoluteString, aspectRatio: size.width / size.height)
     }
 }
