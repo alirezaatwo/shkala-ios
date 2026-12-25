@@ -385,7 +385,8 @@ private struct AppBuilderPopupDialog: View {
                     if !imageOnStart { sideImage(image, width: width * sideShare, height: imageHeight, link: link, whole: whole, edge: .trailing, radius: radius) }
                 }
                 .onPreferenceChange(PopupBodyHeightKey.self) { bodyHeight = $0 }
-                .frame(maxHeight: maxHeight)
+                // قد کادر = قد محتوا یا عکس (frame(maxHeight:) کادر را تا سقف می‌کشید)
+                .frame(height: min(max(bodyHeight, imageHeight), maxHeight))
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
