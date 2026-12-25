@@ -507,7 +507,8 @@ private struct ProductDetailContent: View {
                 canAttachImages: viewerIsBuyer,
                 onSubmit: submitReview,
                 reward: reviewReward,
-                imageRules: reviewImageRules
+                imageRules: reviewImageRules,
+                isDuplicateText: { await reviewsRepository.isDuplicateReviewText(productId: product.id, content: $0) }
             )
             .shkSheetEnvironment()
         }

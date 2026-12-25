@@ -395,6 +395,11 @@ enum ApiService {
         try await api.call(.get, "api/v2/products/\(enc(slug))/review-reward", as: ProductReviewRewardDto.self)
     }
 
+    // هشدار متن کوتاه/تکراری پیش از ارسال دیدگاه (§30)
+    static func checkReviewText(_ body: ReviewTextCheckRequest) async throws -> ApiResponse<ReviewTextCheckResponse> {
+        try await api.call(.post, "api/v2/review-text-check", body: body, as: ReviewTextCheckResponse.self)
+    }
+
     // ---- فرم بومی دیدگاه سفارش (§29) ----
 
     static func getOrderReview(_ uuid: String) async throws -> ApiResponse<OrderReviewPageDto> {

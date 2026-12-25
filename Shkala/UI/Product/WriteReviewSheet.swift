@@ -40,7 +40,11 @@ struct WriteReviewSheet: View {
     var reward: ProductReviewRewardDto? = nil
     // §25 محدودیت تصاویر خریدار (تعداد/فرمت/حجم تنظیم مدیر؛ nil = jpg/png، ۲ مگ، بدون سقف)
     var imageRules: ReviewImageRulesDto? = nil
+    // §30 آیا کاربر همین متن را برای کالای دیگری هم نوشته؟ (nil = بدون بررسی)
+    var isDuplicateText: ((String) async -> Bool)? = nil
 
+    @State private var checkingText = false
+    @State private var textWarning: String? = nil
     @State private var content = ""
     @State private var rating = 5
     @State private var suggest: Bool? = nil
@@ -132,15 +136,10 @@ struct WriteReviewSheet: View {
 
                     SitePrimaryButton(
                         text: "ارسال دیدگاه",
-                        onClick: {
-                            let strengths = strengthsText.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                            let weakness = weaknessText.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                            // تصاویر فقط وقتی فرستاده می‌شن که بخش تصویر برای کاربر نمایش داده شده باشه
-                            onSubmit(content, rating, suggest, strengths, weakness, canAttachImages ? selectedImages : [])
-                        },
+                        onClick: trySubmit,
                         icon: RemixIcons.SendPlane2Line,
                         enabled: !content.isBlankShk,
-                        loading: isSubmitting,
+                        loading: isSubmitting || checkingText,
                         fillWidth: true
                     )
                     .padding(.top, 4)
@@ -151,6 +150,15 @@ struct WriteReviewSheet: View {
             }
         }
         .padding(.top, 12)
+        .siteDialog(isPresented: Binding(get: { textWarning != nil }, set: { if !$0 { textWarning = nil } })) {
+            if let kind = textWarning {
+                ReviewTextWarningDialog(
+                    kind: kind, minLength: reward?.minLength ?? 0,
+                    proceed: kind == "too_short" ? "ارسال بدون پاداش" : "ارسال با همین متن",
+                    onBack: { textWarning = nil }, onProceed: submitNow
+                )
+            }
+        }
         .onChange(of: pickerItems) { items in
             guard !items.isEmpty else { return }
             Task {
@@ -170,6 +178,32 @@ struct WriteReviewSheet: View {
                 }
                 pickerItems = []
             }
+        }
+    }
+
+    private func submitNow() {
+        textWarning = nil
+        let strengths = strengthsText.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let weakness = weaknessText.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        // تصاویر فقط وقتی فرستاده می‌شن که بخش تصویر برای کاربر نمایش داده شده باشه
+        onSubmit(content, rating, suggest, strengths, weakness, canAttachImages ? selectedImages : [])
+    }
+
+    // هشدار متن کوتاه/تکراری فقط وقتی به این دیدگاه پاداش تعلق می‌گیرد (مثل فرم سایت)
+    private func trySubmit() {
+        guard !checkingText, !isSubmitting else { return }
+        guard let rc = rewardCalc else { return submitNow() }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        if rc.length < rc.rules.minLength {
+            textWarning = "too_short"
+            return
+        }
+        guard let check = isDuplicateText else { return submitNow() }
+        checkingText = true
+        Task {
+            let duplicate = await check(content)
+            checkingText = false
+            if duplicate { textWarning = "duplicate" } else { submitNow() }
         }
     }
 
@@ -229,6 +263,36 @@ struct WriteReviewSheet: View {
                 Text("هنوز موردی اضافه نشده است").shkFont(11).foregroundColor(colors.onSurfaceVariant).padding(.top, 8)
             }
         }
+    }
+}
+
+/** هشدار متن کوتاه یا تکراری پیش از ارسال دیدگاه (فرم کالا و فرم سفارش) - متن‌ها عین ReviewTextWarning.vue سایت */
+struct ReviewTextWarningDialog: View {
+    let kind: String
+    let minLength: Int
+    // متن دکمه‌ی دوم؛ nil = فقط برگشت به متن
+    let proceed: String?
+    let onBack: () -> Void
+    let onProceed: () -> Void
+    // نام کالاها (فقط فرم چندکالایی)
+    var products: [String] = []
+    @Environment(\.shkColors) private var colors
+
+    var body: some View {
+        let short = kind == "too_short"
+        let text = short
+            ? "برای دریافت پاداش، متن باید حداقل \(minLength.toPersianDigits()) حرف باشد. به این متن پاداشی تعلق نمی‌گیرد."
+            : "شما همین متن را برای کالای دیگری هم نوشته‌اید. تکرار یک متن ثابت باعث لغو پاداش می‌شود؛ بهتر است تجربه‌ی خودتان از همین کالا را با متنی متفاوت بنویسید."
+        SiteDialogContent(
+            title: short ? "متن دیدگاه کوتاه است" : "این متن تکراری است",
+            icon: short ? RemixIcons.Edit2Line : RemixIcons.FileCopyLine,
+            iconTint: short ? SiteStatusColors.Warning : colors.error,
+            message: (products + [text]).joined(separator: "\n"),
+            confirmText: short ? "ادامه‌ی نوشتن" : "تغییر متن",
+            onConfirm: onBack,
+            dismissText: proceed,
+            onDismiss: onProceed
+        )
     }
 }
 

@@ -62,6 +62,11 @@ private func isReady(_ page: OrderReviewPageDto, _ row: OrderReviewRowDto, _ d: 
     d.rating > 0 && reviewTextLength(d.content) >= (row.state == "expired" ? 1 : max(page.minLength, 1))
 }
 
+/// متنی شروع شده ولی به حداقل حروف پاداش نرسیده
+private func isShort(_ page: OrderReviewPageDto, _ row: OrderReviewRowDto, _ d: ReviewDraft) -> Bool {
+    row.state != "expired" && d.include && (d.rating > 0 || !d.content.isBlankShk) && reviewTextLength(d.content) < page.minLength
+}
+
 private func toman(_ n: Int64) -> String { "\(formatTomanFa(n)) تومان" }
 
 private func hasPaidStatus(_ status: String?) -> Bool { status == "pending" || status == "granted" }
@@ -99,8 +104,11 @@ final class OrderReviewModel: ObservableObject {
     @Published var openId: Int? = nil
     @Published var drafts: [Int: ReviewDraft] = [:]
     @Published var submitting = false
+    @Published var checkingText = false
+    var findDuplicates: ([(Int, String)]) async -> Set<Int> = { _ in [] }
 
-    init(productId: Int?, load: @escaping () async -> ApiResult<OrderReviewPageDto>, submit: @escaping (Int, [MultipartPart]) async -> OrderReviewSubmitResponse) {
+    init(productId: Int?, load: @escaping () async -> ApiResult<OrderReviewPageDto>, submit: @escaping (Int, [MultipartPart]) async -> OrderReviewSubmitResponse, findDuplicates: @escaping ([(Int, String)]) async -> Set<Int> = { _ in [] }) {
+        self.findDuplicates = findDuplicates
         self.productId = productId
         self.load = load
         self.submit = submit
@@ -135,6 +143,11 @@ final class OrderReviewModel: ObservableObject {
     var ready: [OrderReviewRowDto] {
         guard let page else { return [] }
         return writable.filter { r in drafts[r.productId].map { $0.include && isReady(page, r, $0) } ?? false }
+    }
+
+    var short: [OrderReviewRowDto] {
+        guard let page else { return [] }
+        return writable.filter { r in drafts[r.productId].map { isShort(page, r, $0) } ?? false }
     }
 
     var dirty: Bool { stage == .form && writable.contains { drafts[$0.productId]?.isDirty == true } }
@@ -209,7 +222,8 @@ struct OrderReviewScreen: View {
         _model = StateObject(wrappedValue: OrderReviewModel(
             productId: initialProductId,
             load: { await repository.getOrderReview(orderUuid) },
-            submit: { await repository.submitOrderReview(orderUuid, productId: $0, parts: $1) }
+            submit: { await repository.submitOrderReview(orderUuid, productId: $0, parts: $1) },
+            findDuplicates: { await repository.findDuplicateTexts($0, orderForm: true) }
         ))
     }
 
@@ -311,9 +325,46 @@ struct OrderReviewContent: View {
         let ready = model.ready
         let sum = ready.reduce(Int64(0)) { $0 + (calcOf(page, $1, model.drafts[$1.productId])?.sum ?? 0) }
         let minLength = model.writable.allSatisfy { $0.state == "expired" } ? 0 : page.minLength
-        return SendBar(readyCount: ready.count, readySum: sum, minLength: minLength, loading: model.submitting) {
-            hideKeyboard()
-            Task { await model.send() }
+        return SendBar(readyCount: ready.count, readySum: sum, minLength: minLength, canSend: !ready.isEmpty || !model.short.isEmpty, loading: model.submitting || model.checkingText) {
+            trySend()
+        }
+    }
+
+    // کوتاه بودن متن همین‌جا بررسی می‌شود، تکراری بودن در سرور (مثل صفحه‌ی /rv/ سایت)
+    private func trySend(skipShort: Bool = false) {
+        guard !model.checkingText, !model.submitting else { return }
+        hideKeyboard()
+        let short = model.short
+        if !skipShort && !short.isEmpty { return showWarning("too_short", short) }
+        let ready = model.ready
+        guard !ready.isEmpty else { return }
+        model.checkingText = true
+        Task {
+            let duplicates = await model.findDuplicates(ready.map { ($0.productId, model.drafts[$0.productId]?.content ?? "") })
+            model.checkingText = false
+            let repeated = ready.filter { duplicates.contains($0.productId) }
+            if repeated.isEmpty { await model.send() } else { showWarning("duplicate", repeated) }
+        }
+    }
+
+    private func showWarning(_ kind: String, _ items: [OrderReviewRowDto]) {
+        let readyCount = model.ready.count
+        // کالای مشکل‌دار باز شود تا متنش اصلاح شود
+        let back = { if let id = items.first?.productId { model.openId = id } }
+        ShkDialogCenter.shared.show(onDismissRequest: back) {
+            ReviewTextWarningDialog(
+                kind: kind, minLength: model.page?.minLength ?? 0,
+                proceed: kind == "duplicate" ? "ارسال با همین متن" : readyCount > 0 ? "ارسال \(readyCount.toPersianDigits()) دیدگاه آماده" : nil,
+                onBack: {
+                    ShkDialogCenter.shared.dismiss()
+                    back()
+                },
+                onProceed: {
+                    ShkDialogCenter.shared.dismiss()
+                    if kind == "too_short" { trySend(skipShort: true) } else { Task { await model.send() } }
+                },
+                products: items.compactMap { $0.product?.title }
+            )
         }
     }
 }
@@ -860,6 +911,7 @@ private struct SendBar: View {
     let readyCount: Int
     let readySum: Int64
     let minLength: Int
+    let canSend: Bool
     let loading: Bool
     let onSend: () -> Void
     @Environment(\.shkColors) private var colors
@@ -877,7 +929,7 @@ private struct SendBar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             SitePrimaryButton(
                 text: readyCount > 1 ? "ارسال \(readyCount.toPersianDigits()) دیدگاه" : "ارسال دیدگاه", onClick: onSend,
-                icon: RemixIcons.SendPlaneFill, enabled: readyCount > 0, loading: loading, height: 44, fillWidth: true
+                icon: RemixIcons.SendPlaneFill, enabled: canSend, loading: loading, height: 44, fillWidth: true
             )
             .frame(width: 158)
         }
