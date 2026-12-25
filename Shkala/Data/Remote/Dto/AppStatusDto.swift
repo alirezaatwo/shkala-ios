@@ -64,6 +64,10 @@ struct AppPopupDto: ShkDTO {
     let link: String?
     let frequency: String?
     let layout: String?
+    /// جهت تصویر: vertical | horizontal
+    let orientation: String?
+    /// چینش split: auto / top = تصویر کامل بالای محتوا / wide = کنار هم (باریک: بالا) / side = همیشه کنار هم؛ سرور قدیمی = nil → auto
+    let arrange: String?
     let imageSide: String?
     let imageMobile: String?
     let width: Int?
@@ -73,7 +77,7 @@ struct AppPopupDto: ShkDTO {
     let blocks: [AppPopupBlockDto]?
 
     enum CodingKeys: String, CodingKey {
-        case id, pid, trigger, scroll, device, link, frequency, layout, width, delay, style, blocks
+        case id, pid, trigger, scroll, device, link, frequency, layout, orientation, arrange, width, delay, style, blocks
         case imageUrl = "image_url"
         case imageSide = "image_side"
         case imageMobile = "image_mobile"

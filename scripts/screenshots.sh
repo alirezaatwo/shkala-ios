@@ -115,6 +115,15 @@ shot 49l-review-thanks    -shkScreen order-review:thanks
 shot 49m-review-thanks-dk -shkScreen order-review:thanks -shkDark
 shot 49n-review-expired   -shkScreen order-review:expired
 shot 49o-review-off       -shkScreen order-review:off
+# پاپ‌آپ: حالت‌های عمودی / افقی، با متن و بدون متن (داده‌ی نمونه)
+shot 49p1-popup-v-image    -shkScreen popup:v-image
+shot 49p2-popup-v-split    -shkScreen popup:v-split
+shot 49p3-popup-h-image    -shkScreen popup:h-image
+shot 49p4-popup-h-top      -shkScreen popup:h-top
+shot 49p5-popup-h-wide     -shkScreen popup:h-wide
+shot 49p6-popup-h-side     -shkScreen popup:h-side
+shot 49p7-popup-legacy     -shkScreen popup:legacy
+shot 49p8-popup-h-top-dk   -shkScreen popup:h-top -shkDark
 # صفحه‌های بعد از سبد (بدون ورود): نتیجه‌ی سفارش، فرم آدرس، نقشه، سفارش‌ها، تسویه‌حساب
 WAIT=8  shot 50-order-success     -shkScreen route:order-success
 WAIT=8  shot 51-order-review      -shkScreen route:order-review
