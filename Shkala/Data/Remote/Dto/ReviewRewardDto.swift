@@ -187,6 +187,40 @@ struct OrderReviewRewardDto: ShkDTO {
     }
 }
 
+/// POST api/v2/review-text-check (§30): هشدار متن پیش از ارسال دیدگاه
+struct ReviewTextCheckRequest: Encodable {
+    struct Item: Encodable {
+        let productId: Int
+        let content: String
+        enum CodingKeys: String, CodingKey { case content; case productId = "product_id" }
+    }
+    let items: [Item]
+    // 1 = فرم دیدگاه سفارش
+    let orderForm: Int
+    enum CodingKeys: String, CodingKey { case items; case orderForm = "order_form" }
+}
+
+struct ReviewTextCheckResponse: ShkDTO {
+    let items: [ReviewTextWarningDto]
+    enum CodingKeys: String, CodingKey { case items }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = (try? c.decodeIfPresent([ReviewTextWarningDto].self, forKey: .items)) ?? []
+    }
+}
+
+struct ReviewTextWarningDto: ShkDTO {
+    let productId: Int
+    // too_short / duplicate / nil
+    let warning: String?
+    enum CodingKeys: String, CodingKey { case warning; case productId = "product_id" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        productId = c.lenientInt(.productId) ?? 0
+        warning = c.lenientString(.warning)
+    }
+}
+
 /// POST api/v2/order-reviews/{uuid}/{product}: ثبت دیدگاه یک کالا
 struct OrderReviewSubmitResponse: ShkDTO {
     let status: String?
